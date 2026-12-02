@@ -1,8 +1,10 @@
 import pandas as pd
 import csv
+import logging
 import os
 from player_service import player_service as ps
 from team_service import team_service as ts
+from settings import league_file, output_path
 from PyQt5.QtWidgets import QApplication # this should allow the application to update real time
 from coverage_assignments import (
     ManCoverageAssignment, Tampa2CoverageAssignment, Cover1Assignment,
@@ -10,6 +12,11 @@ from coverage_assignments import (
     Press1Assignment, Press2Assignment
 )
 import re
+
+logger = logging.getLogger(__name__)
+
+# CSV reports are written as UTF-8 so pandas (which reads UTF-8) can read them back.
+CSV_ENCODING = 'utf-8'
 
 class game_service:
 
@@ -19,27 +26,22 @@ class game_service:
         self.ts = ts(path)
         self.cleaned_game_log = None      # cached cleaned log
         self._all_tables = None           # cached tables from the html file
-        self.receivers_csv_file = 'receivers_in_game.csv'
-        self.pass_rush_csv_file = 'pass_rush_success_rate.csv'
+        self.receivers_csv_file = output_path('receivers_in_game.csv')
+        self.pass_rush_csv_file = output_path('pass_rush_success_rate.csv')
 
     def _load_all_tables(self, path):
         """read_html only once per invocation of the service."""
         if self._all_tables is None:
             fname = self.read_game_log(path)
-            with open(fname, 'rb') as f:          # make sure the handle is closed
+            # Binary mode lets pandas take the encoding from the HTML itself.
+            with open(fname, 'rb') as f:
                 self._all_tables = pd.read_html(f, keep_default_na=False)
         return self._all_tables
 
-    def get_game_log(self, file_name):
-        # grabs the game log from the local game file system
-        file = open(file_name)
-        return file
-    
     def read_game_log(self, path):
-        # returns the file name from the local file system when retrieved from the game
-        file = self.get_game_log(path + '/leagues/SFL00004/lastboxlog.html')
-        return (file.name)
-        
+        # returns the path of the last game's box log in the FOF8 folder
+        return league_file(path, 'lastboxlog.html')
+
     def get_clean_game_result(self, path, output_widget): 
         # Create a new play data set instead of continuously iterating through the game log
         if self.cleaned_game_log is not None:
@@ -86,9 +88,7 @@ class game_service:
         return cleaned_game_result
     
     def get_game_result(self, path, output_widget):
-        game_log = self.get_game_log(self.read_game_log(path))
-        all_tables = pd.read_html(game_log, keep_default_na=False)
-        return all_tables
+        return self._load_all_tables(path)
     
     def get_offensive_play_personnel(self, index, path):
         # Returns the offensive play personnel from the indexed play result from the game logs
@@ -96,7 +96,7 @@ class game_service:
         try:
             return tables[index + 1].iloc[:, 0:3].copy()
         except IndexError:
-            print(f"No offensive play personnel found for index {index+1}")
+            logger.warning("No offensive play personnel found for index %s", index + 1)
             return None
     
     def get_defensive_play_personnel(self, index, path):
@@ -105,7 +105,7 @@ class game_service:
         try:
             return tables[index + 1].iloc[:, 3:6].copy()
         except IndexError:
-            print(f"No defensive play personnel found for index {index+1}")
+            logger.warning("No defensive play personnel found for index %s", index + 1)
             return None
 
     def get_player_name_from_play(self, play):
@@ -125,14 +125,13 @@ class game_service:
         if self.cleaned_game_log is None:
             self.get_clean_game_result(path, output_widget)  # Ensure the cleaned game log is initialized
         try:
-        # print(f"Play result at index {index}:")
             play_result = self.cleaned_game_log.loc[index,0]
             play_result = play_result.split('OFFENSE')[0] # taking only the play result from the converted panda substring
             if('Play-Action' in play_result):
                 play_result = play_result.replace('Play-Action. ', '')
             return play_result
         except KeyError:
-            print(f"Index {index} is out of bounds for the cleaned game log.")
+            logger.warning("Index %s is out of bounds for the cleaned game log.", index)
             return None
 
     def is_accepted_penalty_play(self, play_result):
@@ -319,7 +318,7 @@ class game_service:
         file_exists = os.path.isfile(csv_file)
 
         try:
-            with open(csv_file, 'a', newline='') as csvfile:
+            with open(csv_file, 'a', newline='', encoding=CSV_ENCODING) as csvfile:
                 writer = csv.writer(csvfile)
                 if not file_exists:
                     writer.writerow(['Player Name','Position' ,'Route Prioity', 'Route', 'Targeted?', 'Caught?', 'Yards', 'YAC', 'Passer'])
@@ -345,7 +344,7 @@ class game_service:
 
     def write_receiver_pivot_summary(self, receivers_csv_file, output_widget):
         """Writes a second spreadsheet with pivot-style receiver efficiency summaries."""
-        summary_csv_file = 'receivers_pivot_summary.csv'
+        summary_csv_file = output_path('receivers_pivot_summary.csv')
         try:
             if not os.path.isfile(receivers_csv_file):
                 output_widget.append(f"Cannot create pivot summary. Missing '{receivers_csv_file}'.")
@@ -396,7 +395,7 @@ class game_service:
             )
             yprr_pivot = yprr_pivot[['Player Name', 'Total Receiving Yards', 'Total Routes Run', 'Yards Per Route Run']]
 
-            with open(summary_csv_file, 'w', newline='') as csvfile:
+            with open(summary_csv_file, 'w', newline='', encoding=CSV_ENCODING) as csvfile:
                 csvfile.write('Pivot Table - Yards Per Reception\n')
                 ypr_pivot.to_csv(csvfile, index=False, header=True)
                 csvfile.write('\n')
@@ -413,7 +412,7 @@ class game_service:
 
     def write_defensive_pivot_summary(self, pass_rush_csv_file, output_widget):
         """Writes defensive pivot-style pass-rush success summaries."""
-        summary_csv_file = 'defensive_pass_rush_pivot_summary.csv'
+        summary_csv_file = output_path('defensive_pass_rush_pivot_summary.csv')
         try:
             if not os.path.isfile(pass_rush_csv_file):
                 output_widget.append(f"Cannot create defensive pivot summary. Missing '{pass_rush_csv_file}'.")
@@ -518,7 +517,7 @@ class game_service:
                 axis=1
             )
 
-            with open(summary_csv_file, 'w', newline='') as csvfile:
+            with open(summary_csv_file, 'w', newline='', encoding=CSV_ENCODING) as csvfile:
                 csvfile.write('Pivot Table - Pass Rush Success Rate Per Coverage\n')
                 coverage_pivot.to_csv(csvfile, index=False, header=True)
                 csvfile.write('\n')
@@ -647,7 +646,7 @@ class game_service:
         file_exists = os.path.isfile(csv_file)
 
         try:
-            with open(csv_file, 'a', newline='') as csvfile:
+            with open(csv_file, 'a', newline='', encoding=CSV_ENCODING) as csvfile:
                 writer = csv.writer(csvfile)
                 if not file_exists:
                     writer.writerow(['Play Index', 'Defender Name', 'Defender Position', 'Defense Coverage', 'Formation/Coverage', 'Offensive Formation', 'Blitz', 'Blitz Occurred', 'Pass Rush Success'])
@@ -759,16 +758,16 @@ class game_service:
                             defender_row = defensive_play_personnel[defensive_play_personnel['Position'] == prim_assigned]
                             if not defender_row.empty:
                                 prim_def_name = str(defender_row['Player'].iloc[0])
-                                print("Primary defender is", prim_def_name)
+                                logger.debug("Primary defender is %s", prim_def_name)
                                 prim_coverage_type = str(defender_row['Assignment'].iloc[0])
-                                print("Primary coverage type is", prim_coverage_type)
+                                logger.debug("Primary coverage type is %s", prim_coverage_type)
                                 pass_defenders.append(defender_row)
                                 QApplication.processEvents() # this should allow the application to update real time
                             else:
                                 output_widget.append(f"No defender found for assigned position {prim_assigned}")
                                 QApplication.processEvents() # this should allow the application to update real time
                         except (IndexError, ValueError, TypeError) as e:
-                            print("Error finding primary defender:", e)
+                            logger.warning("Error finding primary defender: %s", e)
                             prim_def_name = ''
 
                         if doub_assigned is not None and not explicit_double_found:
@@ -778,7 +777,7 @@ class game_service:
                                     doub_def_name = str(defender_row['Player'].iloc[0])
                                     doub_coverage_type = str(defender_row['Assignment'].iloc[0])
                             except (IndexError, ValueError, TypeError) as e:
-                                print("Error finding double team defender:", e)
+                                logger.warning("Error finding double team defender: %s", e)
                                 doub_def_name = ''
 
                         if doub_coverage_type == 'Blitz Passer':
@@ -818,8 +817,8 @@ class game_service:
                         QApplication.processEvents() # this should allow the application to update real time
 
                     QApplication.processEvents() # this should allow the application to update real time
-                    print('Pass Defenders Array', pass_defenders)
-                    print("Receiver was", position)
+                    logger.debug("Pass defenders: %s", pass_defenders)
+                    logger.debug("Receiver was %s", position)
 
                     if 'completed' in play_result:
                         caught = 1
@@ -849,11 +848,11 @@ class game_service:
                     new_pass_def_row.append(doub_coverage_type)
                     pass_def.append(new_pass_def_row)
 
-                    csv_file = 'pass_def_in_game.csv'
+                    csv_file = output_path('pass_def_in_game.csv')
                     file_exists = os.path.isfile(csv_file)
 
                     try:
-                        with open(csv_file, 'a', newline='') as csvfile:
+                        with open(csv_file, 'a', newline='', encoding=CSV_ENCODING) as csvfile:
                             writer = csv.writer(csvfile)
                             if not file_exists:
                                 writer.writerow(['Player Name','Position' ,'Receiver', 'Route', 'Coverage', 'Formation', 'Caught?', 'Yards', 'YAC', 'DC Position', 'DC Player Name', 'DC Coverage'])

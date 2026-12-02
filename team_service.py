@@ -1,5 +1,10 @@
+import logging
+
 import pandas as pd
 from player_service import player_service as ps
+from settings import league_data_file
+
+logger = logging.getLogger(__name__)
 
 class team_service:
     def __init__(self, path):
@@ -16,21 +21,21 @@ class team_service:
         if path is None:
             path = self.path
         if self._team_info is None:
-            self._team_info = pd.read_csv(path+"/leaguedata/SFL00004/team_information.csv")
+            self._team_info = pd.read_csv(league_data_file(path, "team_information.csv"))
         return self._team_info
 
     def _load_player_info(self, path=None):
         if path is None:
             path = self.path
         if self._player_info is None:
-            self._player_info = pd.read_csv(path+"/leaguedata/SFL00004/player_information.csv", dtype=str)
+            self._player_info = pd.read_csv(league_data_file(path, "player_information.csv"), dtype=str)
         return self._player_info
 
     def _load_player_record(self, path=None):
         if path is None:
             path = self.path
         if self._player_record is None:
-            self._player_record = pd.read_csv(path+"/leaguedata/SFL00004/player_record.csv", dtype=str)
+            self._player_record = pd.read_csv(league_data_file(path, "player_record.csv"), dtype=str)
         return self._player_record
 
     def _normalize_player_name(self, player_name):
@@ -78,7 +83,7 @@ class team_service:
         self._build_team_lookup(path)
         team_id = self._team_id_by_city.get(team)
         if team_id is None:
-            print(f"No team found for: {team}")
+            logger.warning("No team found for: %s", team)
             return None
         return team_id
             

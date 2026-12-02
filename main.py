@@ -1,10 +1,13 @@
 # Modules
+import logging
 import os
 from PyQt5.QtWidgets import QApplication, QWidget, QLabel, QTextEdit, QComboBox, QPushButton, QHBoxLayout, QVBoxLayout, QLineEdit, QFileDialog, QSpacerItem, QSizePolicy
-    
+
 # main.py, at the very top
 import faulthandler
 faulthandler.enable()
+
+logger = logging.getLogger(__name__)
 
 class FOF8FolderSelector(QWidget):
     def __init__(self, parent=None):
@@ -39,7 +42,7 @@ class FOF8FolderSelector(QWidget):
         if folder_path:
             self.folder_path_edit.setText(folder_path)
             self.path_display.setText(folder_path)
-            print(f"Selected FOF8 Folder: {folder_path}")
+            logger.info("Selected FOF8 folder: %s", folder_path)
 
     def get_selected_path(self):
         """Returns the currently selected folder path."""
@@ -115,27 +118,30 @@ class Home(QWidget):
     # Process Game Button Click
     def process_game_click(self):
         path = self.folder_selector.get_selected_path()
-        print(f"Path from selector: {path}", flush=True)
+        logger.info("Path from selector: %s", path)
         if not os.path.exists(path):
-            print("Invalid path selected", flush=True)
+            logger.warning("Invalid path selected: %s", path)
             self.output_box.setText("Invalid path selected. Please select a valid FOF8 installation folder.")
             self.output_box.update()
             return
-        print("Processing game files...", flush=True)
+        logger.info("Processing game files...")
         team_combo_index = self.select_team.currentIndex()
         team_combo_text = self.select_team.currentText()
-        
-        from game_service import game_service
-        from front_office_football_service import front_office_football_service
-        front_office_service = front_office_football_service(path, self.output_box)
-        game_service = game_service(path, self.output_box)
-        front_office_football_service = front_office_football_service(path, self.output_box)
-        front_office_football_service.iterate_through_gamelog(path, self.select_team, team_combo_index, team_combo_text, self.output_box)
-        print("Game files processed.")
-    
+
+        # Disable the button for the whole run: processing calls processEvents(),
+        # so a second click would otherwise start a nested run.
+        self.process_game.setEnabled(False)
+        try:
+            from front_office_football_service import front_office_football_service
+            fof_service = front_office_football_service(path, self.output_box)
+            fof_service.iterate_through_gamelog(path, self.select_team, team_combo_index, team_combo_text, self.output_box)
+            logger.info("Game files processed.")
+        finally:
+            self.process_game.setEnabled(True)
+
     def clear_log_click(self):
         """Clears the output box."""
-        print("Clearing log...")
+        logger.info("Clearing log...")
         self.output_box.clear()
     
     def print_selected_path(self):
@@ -144,6 +150,8 @@ class Home(QWidget):
     
 # Main Run
 if __name__ == "__main__":
+    # Show progress messages in the console window, as the prints used to.
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     app = QApplication([])
     main = Home()
     main.show()

@@ -19,18 +19,28 @@ def _service(temp_data_root, output_widget):
     return game_service(str(temp_data_root), output_widget)
 
 
-def test_get_game_log_and_read_game_log(temp_data_root, output_widget):
-    html_path = temp_data_root / "leagues" / "SFL00004" / "lastboxlog.html"
-    html_path.write_text("<html></html>", encoding="utf-8")
+def test_read_game_log_returns_box_log_path(temp_data_root, output_widget):
     service = _service(temp_data_root, output_widget)
 
-    file_obj = service.get_game_log(str(html_path))
-    try:
-        assert file_obj.name.endswith("lastboxlog.html")
-    finally:
-        file_obj.close()
+    expected = temp_data_root / "leagues" / "SFL00004" / "lastboxlog.html"
+    assert Path(service.read_game_log(str(temp_data_root))) == expected
 
-    assert service.read_game_log(str(temp_data_root)).endswith("lastboxlog.html")
+
+def test_game_log_html_is_parsed_once(monkeypatch, temp_data_root, output_widget):
+    html_path = temp_data_root / "leagues" / "SFL00004" / "lastboxlog.html"
+    html_path.write_text("<html></html>", encoding="utf-8")
+    calls = {"count": 0}
+
+    def fake_read_html(*_args, **_kwargs):
+        calls["count"] += 1
+        return [pd.DataFrame([["A"]])]
+
+    monkeypatch.setattr("game_service.pd.read_html", fake_read_html)
+    service = _service(temp_data_root, output_widget)
+    service.get_game_result(str(temp_data_root), output_widget)
+    service._load_all_tables(str(temp_data_root))
+
+    assert calls["count"] == 1
 
 
 def test_load_all_tables_uses_cache(monkeypatch, temp_data_root, output_widget):

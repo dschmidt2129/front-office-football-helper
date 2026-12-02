@@ -1,5 +1,7 @@
 import pandas as pd
 
+from settings import league_data_file
+
 class player_service:
 
     def __init__(self, path):
@@ -12,14 +14,14 @@ class player_service:
         if path is None:
             path = self.path
         if self._player_info is None:
-            self._player_info = pd.read_csv(path + "/leaguedata/SFL00004/player_information.csv", dtype=str)
+            self._player_info = pd.read_csv(league_data_file(path, "player_information.csv"), dtype=str)
         return self._player_info
 
     def _load_player_record(self, path=None):
         if path is None:
             path = self.path
         if self._player_record is None:
-            self._player_record = pd.read_csv(path + "/leaguedata/SFL00004/player_record.csv", dtype=str)
+            self._player_record = pd.read_csv(league_data_file(path, "player_record.csv"), dtype=str)
         return self._player_record
 
     def get_player_id(self, player_name, path=None, team_id=None, team_name=None):

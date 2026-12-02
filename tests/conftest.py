@@ -72,6 +72,13 @@ class _PushButton(_Widget):
     def __init__(self, *_args, **_kwargs):
         super().__init__()
         self.clicked = _Signal()
+        self._enabled = True
+
+    def setEnabled(self, enabled):
+        self._enabled = bool(enabled)
+
+    def isEnabled(self):
+        return self._enabled
 
 
 class _TextEdit(_Widget):

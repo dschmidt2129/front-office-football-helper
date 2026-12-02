@@ -52,3 +52,58 @@ def test_process_game_click_invalid_and_valid(monkeypatch, tmp_path):
     monkeypatch.setitem(__import__("sys").modules, "game_service", type("mod", (), {"game_service": DummyGameService}))
 
     home.process_game_click()
+
+
+def _patch_services(monkeypatch, iterate):
+    import sys
+
+    class DummyFOF:
+        def __init__(self, *_args, **_kwargs):
+            return None
+
+        def iterate_through_gamelog(self, *_args, **_kwargs):
+            iterate()
+
+    class DummyGameService:
+        def __init__(self, *_args, **_kwargs):
+            return None
+
+    monkeypatch.setitem(sys.modules, "front_office_football_service", type("mod", (), {"front_office_football_service": DummyFOF}))
+    monkeypatch.setitem(sys.modules, "game_service", type("mod", (), {"game_service": DummyGameService}))
+
+
+def test_process_button_disabled_during_run_and_reenabled_after(monkeypatch, tmp_path):
+    home = main.Home()
+    monkeypatch.setattr(home.folder_selector, "get_selected_path", lambda: str(tmp_path))
+    states = []
+    _patch_services(monkeypatch, lambda: states.append(home.process_game.isEnabled()))
+
+    home.process_game_click()
+
+    assert states == [False]
+    assert home.process_game.isEnabled()
+
+
+def test_process_button_reenabled_when_run_raises(monkeypatch, tmp_path):
+    import pytest
+
+    home = main.Home()
+    monkeypatch.setattr(home.folder_selector, "get_selected_path", lambda: str(tmp_path))
+
+    def boom():
+        raise RuntimeError("processing failed")
+
+    _patch_services(monkeypatch, boom)
+
+    with pytest.raises(RuntimeError):
+        home.process_game_click()
+    assert home.process_game.isEnabled()
+
+
+def test_process_button_stays_enabled_for_invalid_path(monkeypatch, tmp_path):
+    home = main.Home()
+    monkeypatch.setattr(home.folder_selector, "get_selected_path", lambda: str(tmp_path / "missing"))
+
+    home.process_game_click()
+
+    assert home.process_game.isEnabled()

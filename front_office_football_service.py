@@ -9,7 +9,6 @@ class front_office_football_service:
         # write the game log to a csv file
         # get the game log
         play_results = self.gs.get_clean_game_result(path, output_widget)
-        # print(f'play results : {play_results}')
         play_counter = 0
         # Iterate through all plays in the cleaned game log
         while play_counter < len(play_results):

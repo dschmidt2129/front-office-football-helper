@@ -15,14 +15,14 @@ class CoverageAssignments:
     #   Goal line: the free safety is replaced by an extra defensive tackle, and the SS plays at the line.
     # Linemen are left out because they always rush the passer.
     ON_FIELD: ClassVar[dict[tuple[str, str], set[str]]] = {
-        ('43', 'Regular'): {'LCB', 'RCB', 'FS', 'SS', 'SLB', 'MLB', 'WLB'},
-        ('43', 'Nickel'): {'LCB', 'RCB', 'FS', 'SS', 'NB', 'MLB', 'WLB'},
-        ('43', 'Dime'): {'LCB', 'RCB', 'FS', 'SS', 'NB', 'DB', 'MLB'},
-        ('43', 'Goal Line'): {'LCB', 'RCB', 'SS', 'SLB', 'MLB', 'WLB'},
-        ('34', 'Regular'): {'LCB', 'RCB', 'FS', 'SS', 'SLB', 'SILB', 'WILB', 'WLB'},
-        ('34', 'Nickel'): {'LCB', 'RCB', 'FS', 'SS', 'NB', 'SLB', 'SILB', 'WLB'},
-        ('34', 'Dime'): {'LCB', 'RCB', 'FS', 'SS', 'NB', 'DB', 'SLB', 'WLB'},
-        ('34', 'Goal Line'): {'LCB', 'RCB', 'SS', 'SLB', 'SILB', 'WILB', 'WLB'},
+        ('43', 'Regular'): {'RCB', 'LCB', 'FS', 'SS', 'SLB', 'MLB', 'WLB'},
+        ('43', 'Nickel'): {'RCB', 'LCB', 'FS', 'SS', 'NB', 'MLB', 'WLB'},
+        ('43', 'Dime'): {'RCB', 'LCB', 'FS', 'SS', 'NB', 'DB', 'MLB'},
+        ('43', 'Goal Line'): {'RCB', 'LCB', 'SS', 'SLB', 'MLB', 'WLB'},
+        ('34', 'Regular'): {'RCB', 'LCB', 'FS', 'SS', 'SLB', 'SILB', 'WILB', 'WLB'},
+        ('34', 'Nickel'): {'RCB', 'LCB', 'FS', 'SS', 'NB', 'SLB', 'SILB', 'WLB'},
+        ('34', 'Dime'): {'RCB', 'LCB', 'FS', 'SS', 'NB', 'DB', 'SLB', 'WLB'},
+        ('34', 'Goal Line'): {'RCB', 'LCB', 'SS', 'SLB', 'SILB', 'WILB', 'WLB'},
     }
 
     # Who takes over a defender's spot when he is not on the field. The substitutions
@@ -57,15 +57,60 @@ class CoverageAssignments:
         # double_team_defender can be None
         raise NotImplementedError("Subclasses should implement this method")
 
-    def _is_left_side(self):
-        # The receivers the branches treat as lined up on the defense's left (LCB side).
-        pos, form = self.off_position, self.off_formation
-        return (pos in ('X(SE)', 'V')
-                or (pos == 'Z(FL)' and '131' in form)
-                or (pos == 'T' and any(f in form for f in ('221', '230', '023', '122', '131')))
-                or (pos == 'R' and any(f in form for f in ('014 ', '023', '104', '113 ')))
-                or (pos == 'Y' and '014t' in form)
-                or (pos == 'RB' and 'Weak' in form))
+    # Route groups used by the coverages that split short routes by direction.
+    SHORT_FLAT_ROUTES: ClassVar[tuple[str, ...]] = (
+        'S Screen (S)', 'F Flat (0-4)', '1 Out (5-8)', '3 Comeback (9-12)',
+    )
+    SHORT_INSIDE_ROUTES: ClassVar[tuple[str, ...]] = ('0 Dig (0-4)', '2 Slant (5-8)', '4 Curl (9-12)')
+
+    # Corners follow the defense's own left and right, as the "Defensive Philosophy" guide
+    # names its linemen (the left end lines up across from the right tackle). The LCB is on
+    # the offense's strong side (across from Z) and the RCB on the weak side (across from X).
+    #
+    # Receiver groups, from the personnel-group diagram in Solecismic's "Offensive Philosophy
+    # in Front Office Football". Every FOF formation is strong to the offense's right, so the
+    # weak side is the offense's left: X lines up there and Z on the strong side. A trailing
+    # 't' (014t, 113t) is the trips variation, with three receivers on the strong side.
+    # Codes with a trailing space ('014 ', '113 ') keep them from matching the trips codes.
+    # Each coverage's assign() checks the groups in this order.
+    def _lines_up_in(self, position, *formation_codes):
+        return (self.off_position == position
+                and any(code in self.off_formation for code in formation_codes))
+
+    def _is_weak_side_outside(self):
+        # The outermost weak-side receiver: X, the Z in 131, or the inline T in 221 and 230.
+        return (self.off_position == 'X(SE)'
+                or self._lines_up_in('Z(FL)', '131')
+                or self._lines_up_in('T', '221', '230'))
+
+    def _is_strong_side_outside(self):
+        return self.off_position == 'U' or (
+            self.off_position == 'Z(FL)' and '131' not in self.off_formation)
+
+    def _is_weak_side_slot(self):
+        return self.off_position == 'V' or self._lines_up_in('R', '014 ', '104', '113 ')
+
+    def _is_strong_side_slot(self):
+        # In 023 the R lines up with Y and Z on the strong side.
+        return self.off_position == 'S' or self._lines_up_in('R', '005', '014t', '023', '113t', '203')
+
+    def _is_weak_side_te(self):
+        return self._lines_up_in('Y', '014t') or self._lines_up_in('T', '023', '122', '131')
+
+    def _is_strong_side_te(self):
+        return self._lines_up_in(
+            'Y', '014 ', '113 ', '122', '221', '113t', '131', '212', '230', '023')
+
+    def _is_weak_side_receiver(self):
+        # Every receiver the diagram puts on the weak side, in any personnel group.
+        return (self._is_weak_side_outside()
+                or self._is_weak_side_te()
+                or self.off_position == 'V'
+                or self._lines_up_in('R', '014 ', '113 ', '104'))
+
+    def _is_weak_side(self):
+        # Weak-side receivers plus the running back in a Weak formation.
+        return self._is_weak_side_receiver() or self._lines_up_in('RB', 'Weak')
 
     def apply_shell(self, prim_assigned, doub_assigned):
         # Coverage-specific rules for which defenders can play deep or underneath.
@@ -113,37 +158,21 @@ class ManCoverageAssignment(CoverageAssignments):
     def assign(self):
         prim_assigned = None
         doub_assigned = None
-        if (self.off_position == 'X(SE)' or
-            (self.off_position == 'Z(FL)' and '131' in self.off_formation) or
-            (self.off_position == 'T' and '221' in self.off_formation) or
-            (self.off_position == 'T' and '230' in self.off_formation)):
-            prim_assigned = 'LCB'
-        elif (self.off_position == 'Z(FL)' or self.off_position == 'U'):
+        if self._is_weak_side_outside():
             prim_assigned = 'RCB'
-        elif (self.off_position == 'R' and '014' in self.off_formation or
-            self.off_position == 'R' and '023' in self.off_formation or
-            self.off_position == 'R' and '104' in self.off_formation or
-            self.off_position == 'R' and '113' in self.off_formation or
-            self.off_position == 'V'):
+        elif self._is_strong_side_outside():
+            prim_assigned = 'LCB'
+        elif self._is_weak_side_slot():
             if self.off_position == 'V':
                 prim_assigned = 'SS'
             else:
                 prim_assigned = 'NB'
-        elif (self.off_position == 'R' and '005' in self.off_formation or
-            self.off_position == 'R' and '014t' in self.off_formation or
-            self.off_position == 'R' and '113t' in self.off_formation or
-            self.off_position == 'R' and '203' in self.off_formation or
-            self.off_position == 'S'
-            ):
+        elif self._is_strong_side_slot():
             if self.off_position == 'R':
                 prim_assigned = 'NB'
             else:
                 prim_assigned = 'DB'
-        elif ((self.off_position == 'Y' and '014t' in self.off_formation) or 
-            (self.off_position == 'T' and '023' in self.off_formation) or
-            (self.off_position == 'T' and '122' in self.off_formation) or
-            (self.off_position == 'T' and '131' in self.off_formation)
-            ):
+        elif self._is_weak_side_te():
             if self.off_position == 'Y':
                 prim_assigned = 'SS'
             else:
@@ -154,16 +183,7 @@ class ManCoverageAssignment(CoverageAssignments):
                         prim_assigned = 'WLB'
                     else:
                         prim_assigned = 'NB'
-        elif ((self.off_position == 'Y' and '014 ' in self.off_formation) or
-            (self.off_position == 'Y' and '113 ' in self.off_formation) or
-            (self.off_position == 'Y' and '122' in self.off_formation) or
-            (self.off_position == 'Y' and '221' in self.off_formation) or
-            (self.off_position == 'Y' and '113t' in self.off_formation) or
-            (self.off_position == 'Y' and '131' in self.off_formation) or
-            (self.off_position == 'Y' and '212' in self.off_formation) or
-            (self.off_position == 'Y' and '230' in self.off_formation) or
-            (self.off_position == 'Y' and '023' in self.off_formation)
-            ):
+        elif self._is_strong_side_te():
             prim_assigned = 'SS'
         elif self.off_position == 'RB':
             if '43' in self.def_formation:
@@ -175,8 +195,7 @@ class ManCoverageAssignment(CoverageAssignments):
                     prim_assigned = 'SILB'
         elif self.off_position == 'FB':
             prim_assigned = 'SLB'
-        else:
-            raise ValueError('coverage assignment not found for route')
+        # Unrecognized receivers fall through with no assignment, as in the other coverages.
         return self.finalize(prim_assigned, None)
 
 class Tampa2CoverageAssignment(CoverageAssignments):
@@ -184,57 +203,44 @@ class Tampa2CoverageAssignment(CoverageAssignments):
     def assign(self):
         prim_assigned = None
         doub_assigned = None
-        short_flat_routes = ('S Screen (S)', 'F Flat (0-4)', '1 Out (5-8)', '3 Comeback (9-12)')
-        short_inside_routes = ('0 Dig (0-4)', '2 Slant (5-8)', '4 Curl (9-12)')
-        deep_inside_routes = ('6 Deep In (13-18)', '8 Post (19-26)')
-        deep_outside_routes = ('5 Deep Out (13-18)', '7 Corner (19-26)', '9 Fade (27-39)', 'D Deep Fade (40+)', 'W Wheel (9-18)')
 
-        if (self.off_position == 'X(SE)' or
-            (self.off_position == 'Z(FL)' and '131' in self.off_formation) or
-            (self.off_position == 'T' and '221' in self.off_formation) or
-            (self.off_position == 'T' and '230' in self.off_formation)
-            ):
-            if self.route in deep_inside_routes:
+        if self._is_weak_side_outside():
+            if self.route in self.DEEP_INSIDE_ROUTES:
                 prim_assigned = 'MLB'
                 doub_assigned = 'FS'
             else:
-                prim_assigned = 'LCB'
+                prim_assigned = 'RCB'
                 # Doubles come only from a deep defender; short routes get no double.
-                if self.route in deep_outside_routes:
+                if self.route in self.DEEP_OUTSIDE_ROUTES:
                     doub_assigned = 'FS'
 
-        elif (self.off_position == 'Z(FL)' or self.off_position == 'U'):
-            if self.route in deep_inside_routes:
+        elif self._is_strong_side_outside():
+            if self.route in self.DEEP_INSIDE_ROUTES:
                 prim_assigned = 'MLB'
                 doub_assigned = 'FS'
-            elif self.route in deep_outside_routes:
-                prim_assigned = 'RCB'
+            elif self.route in self.DEEP_OUTSIDE_ROUTES:
+                prim_assigned = 'LCB'
                 doub_assigned = 'SS'
-            elif self.route in short_inside_routes:
+            elif self.route in self.SHORT_INSIDE_ROUTES:
                 if '43' in self.def_formation:
                     prim_assigned = 'MLB'
                 else:
                     prim_assigned = 'SILB'
             else:
                 # Corners squat in the flats in a 2-deep shell, matching the X side.
-                prim_assigned = 'RCB'
+                prim_assigned = 'LCB'
 
-        elif (self.off_position == 'R' and '014 ' in self.off_formation or
-              self.off_position == 'R' and '023' in self.off_formation or
-              self.off_position == 'R' and '104' in self.off_formation or
-              self.off_position == 'R' and '113 ' in self.off_formation or
-              self.off_position == 'V'
-              ):
-            if self.route in deep_inside_routes:
+        elif self._is_weak_side_slot():
+            if self.route in self.DEEP_INSIDE_ROUTES:
                 prim_assigned = 'MLB'
                 doub_assigned = 'FS'
-            elif self.route in deep_outside_routes:
+            elif self.route in self.DEEP_OUTSIDE_ROUTES:
                 if self.off_position == 'V':
                     prim_assigned = 'DB'
                 else:
                     prim_assigned = 'NB'
                 doub_assigned = 'FS'
-            elif self.route in short_inside_routes:
+            elif self.route in self.SHORT_INSIDE_ROUTES:
                 if '43' in self.def_formation:
                     prim_assigned = 'MLB'
                 else:
@@ -247,23 +253,18 @@ class Tampa2CoverageAssignment(CoverageAssignments):
                 else:
                     prim_assigned = 'NB'
 
-        elif (self.off_position == 'R' and '005' in self.off_formation or
-              self.off_position == 'R' and '014t' in self.off_formation or
-              self.off_position == 'R' and '113t' in self.off_formation or
-              self.off_position == 'R' and '203' in self.off_formation or
-              self.off_position == 'S'
-              ):
-            if self.route in deep_inside_routes:
+        elif self._is_strong_side_slot():
+            if self.route in self.DEEP_INSIDE_ROUTES:
                 prim_assigned = 'MLB'
                 doub_assigned = 'FS'
-            elif self.route in deep_outside_routes:
+            elif self.route in self.DEEP_OUTSIDE_ROUTES:
                 if self.off_position == 'S':
-                    prim_assigned = 'RCB'
+                    prim_assigned = 'LCB'
                     doub_assigned = 'SS'
                 else:
                     prim_assigned = 'NB'
                     doub_assigned = 'SS'
-            elif self.route in short_inside_routes:
+            elif self.route in self.SHORT_INSIDE_ROUTES:
                 if '43' in self.def_formation:
                     prim_assigned = 'MLB'
                 else:
@@ -273,21 +274,17 @@ class Tampa2CoverageAssignment(CoverageAssignments):
                     if 'Regular' in self.def_formation:
                         prim_assigned = 'SLB'
                     else:
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 else:
                     prim_assigned = 'NB'
 
-        elif ((self.off_position == 'Y' and '014t' in self.off_formation) or
-              (self.off_position == 'T' and '023' in self.off_formation) or
-              (self.off_position == 'T' and '122' in self.off_formation) or
-              (self.off_position == 'T' and '131' in self.off_formation)
-              ):
-            if self.route in deep_inside_routes:
+        elif self._is_weak_side_te():
+            if self.route in self.DEEP_INSIDE_ROUTES:
                 prim_assigned = 'MLB'
                 doub_assigned = 'FS'
-            elif self.route in deep_outside_routes:
+            elif self.route in self.DEEP_OUTSIDE_ROUTES:
                 prim_assigned = 'FS'
-            elif self.route in short_inside_routes:
+            elif self.route in self.SHORT_INSIDE_ROUTES:
                 if '43' in self.def_formation:
                     prim_assigned = 'MLB'
                 else:
@@ -295,24 +292,15 @@ class Tampa2CoverageAssignment(CoverageAssignments):
             else:
                 prim_assigned = 'WLB'
 
-        elif ((self.off_position == 'Y' and '014 ' in self.off_formation) or
-              (self.off_position == 'Y' and '113 ' in self.off_formation) or
-              (self.off_position == 'Y' and '122' in self.off_formation) or
-              (self.off_position == 'Y' and '221' in self.off_formation) or
-              (self.off_position == 'Y' and '113t' in self.off_formation) or
-              (self.off_position == 'Y' and '131' in self.off_formation) or
-              (self.off_position == 'Y' and '212' in self.off_formation) or
-              (self.off_position == 'Y' and '230' in self.off_formation) or
-              (self.off_position == 'Y' and '023' in self.off_formation)
-              ):
+        elif self._is_strong_side_te():
             # Keep Y on 131/weak Tampa-2 in the OLB short-zone family for underneath routes.
-            if self.route in deep_inside_routes:
+            if self.route in self.DEEP_INSIDE_ROUTES:
                 if '43' in self.def_formation:
                     prim_assigned = 'SLB'
                 else:
                     prim_assigned = 'SILB'
                 doub_assigned = 'MLB'
-            elif self.route in deep_outside_routes:
+            elif self.route in self.DEEP_OUTSIDE_ROUTES:
                 prim_assigned = 'SS'
             else:
                 if '43' in self.def_formation:
@@ -324,18 +312,18 @@ class Tampa2CoverageAssignment(CoverageAssignments):
                         prim_assigned = 'SILB'
 
         elif self.off_position == 'RB':
-            if self.route in deep_inside_routes:
+            if self.route in self.DEEP_INSIDE_ROUTES:
                 if 'Weak' in self.off_formation:
                     prim_assigned = 'WLB'
                 else:
                     prim_assigned = 'SLB'
                 doub_assigned = 'MLB'
-            elif self.route in deep_outside_routes:
+            elif self.route in self.DEEP_OUTSIDE_ROUTES:
                 if 'Weak' in self.off_formation:
                     prim_assigned = 'FS'
                 else:
                     prim_assigned = 'SS'
-            elif self.route in short_inside_routes:
+            elif self.route in self.SHORT_INSIDE_ROUTES:
                 if '43' in self.def_formation:
                     if 'Weak' in self.off_formation:
                         prim_assigned = 'WLB'
@@ -346,7 +334,7 @@ class Tampa2CoverageAssignment(CoverageAssignments):
                         prim_assigned = 'WILB'
                     else:
                         prim_assigned = 'SILB'
-            elif self.route in short_flat_routes:
+            elif self.route in self.SHORT_FLAT_ROUTES:
                 if 'Weak' in self.off_formation:
                     prim_assigned = 'WLB'
                 else:
@@ -358,7 +346,7 @@ class Tampa2CoverageAssignment(CoverageAssignments):
                     prim_assigned = 'SILB'
 
         elif self.off_position == 'FB':
-            if self.route in short_inside_routes and '43' in self.def_formation:
+            if self.route in self.SHORT_INSIDE_ROUTES and '43' in self.def_formation:
                 prim_assigned = 'MLB'
             else:
                 prim_assigned = 'SLB'
@@ -371,39 +359,22 @@ class Cover1Assignment(CoverageAssignments):
     def assign(self):
         prim_assigned = None
         doub_assigned = None
-        if (self.off_position == 'X(SE)' or
-            (self.off_position == 'Z(FL)' and '131' in self.off_formation) or
-            (self.off_position == 'T' and '221' in self.off_formation) or
-            (self.off_position == 'T' and '230' in self.off_formation)
-            ):
-            prim_assigned = 'LCB'
-        elif (self.off_position == 'Z(FL)' or self.off_position == 'U'):
+        if self._is_weak_side_outside():
             prim_assigned = 'RCB'
-        elif (self.off_position == 'R' and '014' in self.off_formation or
-            self.off_position == 'R' and '023' in self.off_formation or
-            self.off_position == 'R' and '104' in self.off_formation or
-            self.off_position == 'R' and '113' in self.off_formation or
-            self.off_position == 'V'):
+        elif self._is_strong_side_outside():
+            prim_assigned = 'LCB'
+        elif self._is_weak_side_slot():
             if self.off_position == 'V':
                 prim_assigned = 'SS'
             else:
                 prim_assigned = 'NB'
-        elif (self.off_position == 'R' and '005' in self.off_formation or
-                self.off_position == 'R' and '014t' in self.off_formation or
-                self.off_position == 'R' and '113t' in self.off_formation or
-                self.off_position == 'R' and '203' in self.off_formation or
-                self.off_position == 'S'
-                ):
+        elif self._is_strong_side_slot():
                 # todo: need to see if more logical defensive formations need ot be added because some formations don't use nickel or dime
                 if self.off_position == 'R':
                     prim_assigned = 'NB' 
                 else:
                     prim_assigned = 'DB'
-        elif (self.off_position == 'Y' and '014t' in self.off_formation or 
-            (self.off_position == 'T' and '023' in self.off_formation) or
-            (self.off_position == 'T' and '122' in self.off_formation) or
-            (self.off_position == 'T' and '131' in self.off_formation)
-            ):
+        elif self._is_weak_side_te():
             if self.off_position == 'Y':
                 prim_assigned = 'SS'
             elif self.off_position == 'T':
@@ -415,16 +386,7 @@ class Cover1Assignment(CoverageAssignments):
                     else:
                         prim_assigned = 'NB'
             # todo: check to see if additional coverages are needed here
-        elif ((self.off_position == 'Y' and '014 ' in self.off_formation) or
-                (self.off_position == 'Y' and '113 ' in self.off_formation) or
-                (self.off_position == 'Y' and '122' in self.off_formation) or
-                (self.off_position == 'Y' and '221' in self.off_formation) or
-                (self.off_position == 'Y' and '113t' in self.off_formation) or
-                (self.off_position == 'Y' and '131' in self.off_formation) or
-                (self.off_position == 'Y' and '212' in self.off_formation) or
-                (self.off_position == 'Y' and '230' in self.off_formation) or
-                (self.off_position == 'Y' and '023' in self.off_formation)
-                ):
+        elif self._is_strong_side_te():
             prim_assigned = 'SS'
         elif self.off_position == 'RB':
             if '43' in self.def_formation:
@@ -436,7 +398,7 @@ class Cover1Assignment(CoverageAssignments):
                     prim_assigned = 'SILB'
         elif self.off_position == 'FB':
             prim_assigned = 'SLB'
-        if self.route == '6 Deep In (13-18)' or self.route == '8 Post (19-26)':
+        if self.route in self.DEEP_INSIDE_ROUTES:
             doub_assigned = 'FS'
         return self.finalize(prim_assigned, doub_assigned)
 
@@ -445,46 +407,24 @@ class Cover2Assignment(CoverageAssignments):
     def assign(self):
         prim_assigned = None
         doub_assigned = None
-        short_flat_routes = ('S Screen (S)', 'F Flat (0-4)', '1 Out (5-8)', '3 Comeback (9-12)')
-        short_inside_routes = ('0 Dig (0-4)', '2 Slant (5-8)', '4 Curl (9-12)')
-        deep_inside_routes = ('6 Deep In (13-18)', '8 Post (19-26)')
-        deep_outside_routes = ('5 Deep Out (13-18)', '7 Corner (19-26)', '9 Fade (27-39)', 'D Deep Fade (40+)', 'W Wheel (9-18)')
         
-        if (self.off_position == 'X(SE)' or
-            (self.off_position == 'Z(FL)' and '131' in self.off_formation) or
-            (self.off_position == 'T' and '221' in self.off_formation) or
-            (self.off_position == 'T' and '230' in self.off_formation)
-            ):
-            prim_assigned = 'LCB'
-        elif (self.off_position == 'Z(FL)' or self.off_position == 'U'):
+        if self._is_weak_side_outside():
             prim_assigned = 'RCB'
-        elif (self.off_position == 'R' and '014 ' in self.off_formation or
-                self.off_position == 'R' and '023' in self.off_formation or
-                self.off_position == 'R' and '104' in self.off_formation or
-                self.off_position == 'R' and '113 ' in self.off_formation or
-                self.off_position == 'V'
-                ):
+        elif self._is_strong_side_outside():
+            prim_assigned = 'LCB'
+        elif self._is_weak_side_slot():
             if self.off_position == 'V':
                 # Both safeties are deep, so the remaining underneath linebacker takes the third slot.
                 prim_assigned = 'MLB' if '43' in self.def_formation else 'SLB'
             else:
                 prim_assigned = 'NB'
-        elif (self.off_position == 'R' and '005' in self.off_formation or
-                self.off_position == 'R' and '014t' in self.off_formation or
-                self.off_position == 'R' and '113t' in self.off_formation or
-                self.off_position == 'R' and '203' in self.off_formation or
-                self.off_position == 'S'
-                ):
+        elif self._is_strong_side_slot():
                 if self.off_position == 'R':
                     prim_assigned = 'NB' 
                 else:
                     prim_assigned = 'DB'
-        elif ((self.off_position == 'Y' and '014t' in self.off_formation) or 
-            (self.off_position == 'T' and '023' in self.off_formation) or
-            (self.off_position == 'T' and '122' in self.off_formation) or
-            (self.off_position == 'T' and '131' in self.off_formation)
-            ):
-            if self.route in short_inside_routes or self.route in short_flat_routes:
+        elif self._is_weak_side_te():
+            if self.route in self.SHORT_INSIDE_ROUTES or self.route in self.SHORT_FLAT_ROUTES:
                 if '43' in self.def_formation:
                     prim_assigned = 'MLB'
                 else:
@@ -497,17 +437,8 @@ class Cover2Assignment(CoverageAssignments):
                         prim_assigned = 'MLB'
                     else:
                         prim_assigned = 'WLB'
-        elif ((self.off_position == 'Y' and '014 ' in self.off_formation) or
-                (self.off_position == 'Y' and '113 ' in self.off_formation) or
-                (self.off_position == 'Y' and '122' in self.off_formation) or
-                (self.off_position == 'Y' and '221' in self.off_formation) or
-                (self.off_position == 'Y' and '113t' in self.off_formation) or
-                (self.off_position == 'Y' and '131' in self.off_formation) or
-                (self.off_position == 'Y' and '212' in self.off_formation) or
-                (self.off_position == 'Y' and '230' in self.off_formation) or
-                (self.off_position == 'Y' and '023' in self.off_formation)
-                ):
-                    if self.route in short_inside_routes or self.route in short_flat_routes:
+        elif self._is_strong_side_te():
+                    if self.route in self.SHORT_INSIDE_ROUTES or self.route in self.SHORT_FLAT_ROUTES:
                         if '43' in self.def_formation:
                             prim_assigned = 'MLB'
                         else:
@@ -524,7 +455,7 @@ class Cover2Assignment(CoverageAssignments):
                             else:
                                 prim_assigned = 'SLB'
         elif self.off_position == 'RB':
-            if self.route in short_inside_routes or self.route in short_flat_routes:
+            if self.route in self.SHORT_INSIDE_ROUTES or self.route in self.SHORT_FLAT_ROUTES:
                 if '43' in self.def_formation:
                     prim_assigned = 'MLB'
                 else:
@@ -540,19 +471,7 @@ class Cover2Assignment(CoverageAssignments):
         elif self.off_position == 'FB':
             prim_assigned = 'SLB'
         if self.route in self.DEEP_OUTSIDE_ROUTES:  # includes the wheel; see DEEP_OUTSIDE_ROUTES
-            if (self.off_position == 'X(SE)' or
-                (self.off_position == 'Z(FL)' and '131' in self.off_formation) or
-                (self.off_position == 'T' and '221' in self.off_formation) or
-                (self.off_position == 'T' and '230' in self.off_formation) or
-                (self.off_position == 'T' and '023' in self.off_formation) or
-                (self.off_position == 'T' and '122' in self.off_formation) or
-                (self.off_position == 'T' and '131' in self.off_formation) or
-                (self.off_position == 'V') or
-                (self.off_position == 'R' and '014 ' in self.off_formation) or
-                (self.off_position == 'R' and '113 ' in self.off_formation) or
-                (self.off_position == 'R' and '104' in self.off_formation) or
-                (self.off_position == 'Y' and '014t' in self.off_formation)
-                ):
+            if self._is_weak_side_receiver():
                 doub_assigned = 'FS'
             else:
                 doub_assigned = 'SS'
@@ -562,53 +481,49 @@ class Cover3CloudAssignment(CoverageAssignments):
     # sub class of coverage assignments for cover 3 cloud coverage
 
     def deep_zone_defender(self):
-        # Left side: the FS's deep third. Right side: the SS's deep middle or the RCB's deep third.
-        if self._is_left_side():
+        # Weak side: the FS's deep third. Strong side: the SS's deep middle or the LCB's deep third.
+        if self._is_weak_side():
             return 'FS'
-        return 'SS' if self.route in self.DEEP_INSIDE_ROUTES else 'RCB'
+        return 'SS' if self.route in self.DEEP_INSIDE_ROUTES else 'LCB'
 
     def apply_shell(self, prim_assigned, doub_assigned):
         # Both safeties and the corner away from the rotation play deep. The cloud is
-        # rotated toward the X side: the LCB stays with that receiver with the FS over
-        # the top, the SS takes the deep middle and the RCB takes the deep right third.
+        # rotated toward the X (weak) side: the RCB stays with that receiver with the FS over
+        # the top, the SS takes the deep middle and the LCB takes the deep strong-side third.
         if prim_assigned is None:
             return prim_assigned, doub_assigned
         if self.route in self.DEEP_OUTSIDE_ROUTES:
-            if self._is_left_side():
-                if prim_assigned == 'LCB':
+            if self._is_weak_side():
+                if prim_assigned == 'RCB':
                     doub_assigned = 'FS'
                 elif prim_assigned != 'FS':
-                    # Only the FS covers other left-side deep outside routes (including the wheel).
+                    # Only the FS covers other weak-side deep outside routes (including the wheel).
                     prim_assigned = 'FS'
             else:
-                prim_assigned = 'RCB'
-        elif self.route in self.DEEP_INSIDE_ROUTES and not self._is_left_side():
+                prim_assigned = 'LCB'
+        elif self.route in self.DEEP_INSIDE_ROUTES and not self._is_weak_side():
             prim_assigned = 'SS'
-        elif self.route in self.SHORT_ROUTES and prim_assigned == 'RCB':
-            # The RCB is in the deep third; the strong-side underneath defender takes it.
+        elif self.route in self.SHORT_ROUTES and prim_assigned == 'LCB':
+            # The LCB is in the deep third; the strong-side underneath defender takes it.
             prim_assigned = 'SLB'
         return prim_assigned, doub_assigned
 
     def assign(self):
         prim_assigned = None
         doub_assigned = None
-        if (self.off_position == 'X(SE)' or
-            (self.off_position == 'Z(FL)' and '131' in self.off_formation) or
-            (self.off_position == 'T' and '221' in self.off_formation) or
-            (self.off_position == 'T' and '230' in self.off_formation)
-            ):
-            prim_assigned = 'LCB'
+        if self._is_weak_side_outside():
+            prim_assigned = 'RCB'
             match self.route:
                 case 'S Screen (S)':
                     if ('Regular' in self.def_formation):
                         doub_assigned = 'WLB'
                     # else:
-                    #     doub_assigned = 'LCB' # LCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
+                    #     doub_assigned = 'RCB' # RCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
                 case 'F Flat (0-4)':
                     if ('Regular' in self.def_formation):
                         doub_assigned = 'WLB'
                     # else:
-                    #     doub_assigned = 'LCB' # LCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
+                    #     doub_assigned = 'RCB' # RCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
                 case '0 Dig (0-4)':
                     if ('43' in self.def_formation):
                         if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
@@ -624,7 +539,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                     if ('Regular' in self.def_formation):
                         doub_assigned = 'WLB'
                     else:
-                        doub_assigned = None # was LCB but LCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
+                        doub_assigned = None # was RCB but RCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
                 case '2 Slant (5-8)':
                     if ('43' in self.def_formation):
                         if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
@@ -640,7 +555,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                     if ('Regular' in self.def_formation):
                         doub_assigned = 'WLB'                                    
                     else:
-                        doub_assigned = None # was LCB but LCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
+                        doub_assigned = None # was RCB but RCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
                 case '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
@@ -654,45 +569,45 @@ class Cover3CloudAssignment(CoverageAssignments):
                             doub_assigned = 'WILB'
                 case '5 Deep Out (13-18)':
                     if ('Regular' in self.def_formation):
-                        doub_assigned = None # was LCB but LCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
+                        doub_assigned = None # was RCB but RCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
                     else:
                         doub_assigned = 'NB'
                 case '6 Deep In (13-18)':
                     doub_assigned = 'FS'
                 case '7 Corner (19-26)':
                     if ('Regular' in self.def_formation):
-                        doub_assigned = None # was LCB but LCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
+                        doub_assigned = None # was RCB but RCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
                     else:
                         doub_assigned = 'NB'
                 case '8 Post (19-26)':
                     doub_assigned = 'FS'
                 case '9 Fade (27-39)':
                     if ('Regular' in self.def_formation):
-                        doub_assigned = None # was LCB but LCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
+                        doub_assigned = None # was RCB but RCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
                     else:
                         doub_assigned = 'NB'
                 case 'W Wheel (9-18)':
                     if ('Regular' in self.def_formation):
-                        doub_assigned = None # was LCB but LCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
+                        doub_assigned = None # was RCB but RCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
                     else:
                         doub_assigned = 'NB'
                 case 'D Deep Fade (40+)':
                     if ('Regular' in self.def_formation):
-                        doub_assigned = None # was LCB but LCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
+                        doub_assigned = None # was RCB but RCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
                     else:
                         doub_assigned = 'NB'
-        elif (self.off_position == 'Z(FL)' or self.off_position == 'U'):
+        elif self._is_strong_side_outside():
             match self.route:
                 case 'S Screen (S)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
                     else:
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case 'F Flat (0-4)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
                     else:
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case '0 Dig (0-4)':
                     if ('Regular' in self.def_formation):
                         if ('43' in self.def_formation):
@@ -710,7 +625,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
                     else:
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case '2 Slant (5-8)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'                                    
@@ -723,7 +638,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
                     else:
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'                                    
@@ -734,7 +649,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                             prim_assigned = 'SILB'
                 case '5 Deep Out (13-18)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'SS'
                 case '6 Deep In (13-18)':
@@ -744,7 +659,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                         prim_assigned = 'FS'
                 case '7 Corner (19-26)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'SS'
                 case '8 Post (19-26)':
@@ -754,25 +669,20 @@ class Cover3CloudAssignment(CoverageAssignments):
                         prim_assigned = 'FS'
                 case '9 Fade (27-39)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'SS'
                 case 'W Wheel (9-18)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'SS'
                 case 'D Deep Fade (40+)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'SS'
-        elif (self.off_position == 'R' and '014 ' in self.off_formation or
-                self.off_position == 'R' and '023' in self.off_formation or
-                self.off_position == 'R' and '104' in self.off_formation or
-                self.off_position == 'R' and '113 ' in self.off_formation or
-                self.off_position == 'V'
-                ):
+        elif self._is_weak_side_slot():
             match self.route:
                 case 'S Screen (S)':
                     if ('Dime Personnel' in self.def_formation):
@@ -866,12 +776,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                         prim_assigned = 'NB'
                     elif ('Dime Personnel' in self.def_formation):
                         prim_assigned = 'DB'
-        elif (self.off_position == 'R' and '005' in self.off_formation or
-                self.off_position == 'R' and '014t' in self.off_formation or
-                self.off_position == 'R' and '113t' in self.off_formation or
-                self.off_position == 'R' and '203' in self.off_formation or
-                self.off_position == 'S'
-                ):
+        elif self._is_strong_side_slot():
             match self.route:
                 case 'S Screen (S)':
                     if ('Regular' in self.def_formation):
@@ -882,7 +787,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
                     elif ('Nickel Personnel' in self.def_formation or 'Dime Personnel' in self.def_formation):
-                        prim_assigned = 'RCB'    
+                        prim_assigned = 'LCB'    
                 case '0 Dig (0-4)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'                                    
@@ -895,7 +800,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
                     elif ('Nickel' in self.def_formation or 'Dime' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case '2 Slant (5-8)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'
@@ -908,7 +813,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
                     elif ('Nickel' in self.def_formation or 'Dime' in self.def_formation):
-                        prim_assigned = 'RCB'                                       
+                        prim_assigned = 'LCB'                                       
                 case '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'
@@ -919,7 +824,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                             prim_assigned = 'SILB'
                 case '5 Deep Out (13-18)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'SS'
                 case '6 Deep In (13-18)':
@@ -929,7 +834,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                         prim_assigned = 'FS'
                 case '7 Corner (19-26)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'SS'
                 case '8 Post (19-26)':
@@ -939,24 +844,20 @@ class Cover3CloudAssignment(CoverageAssignments):
                         prim_assigned = 'FS'
                 case '9 Fade (27-39)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'SS'
                 case 'W Wheel (9-18)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'SS'                                   
                 case 'D Deep Fade (40+)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'SS'
-        elif ((self.off_position == 'Y' and '014t' in self.off_formation) or 
-                (self.off_position == 'T' and '023' in self.off_formation) or
-                (self.off_position == 'T' and '122' in self.off_formation) or
-                (self.off_position == 'T' and '131' in self.off_formation)
-                ):
+        elif self._is_weak_side_te():
             match self.route:
                 case 'S Screen (S)':
                     # Same as the flat route: the WLB is on the field in Regular and Nickel for both fronts.
@@ -1051,27 +952,18 @@ class Cover3CloudAssignment(CoverageAssignments):
                         prim_assigned = 'NB'
                     elif ('Dime Personnel' in self.def_formation):
                         prim_assigned = 'DB'
-        elif ((self.off_position == 'Y' and '014 ' in self.off_formation) or
-                (self.off_position == 'Y' and '113 ' in self.off_formation) or
-                (self.off_position == 'Y' and '122' in self.off_formation) or
-                (self.off_position == 'Y' and '221' in self.off_formation) or
-                (self.off_position == 'Y' and '113t' in self.off_formation) or
-                (self.off_position == 'Y' and '131' in self.off_formation) or
-                (self.off_position == 'Y' and '212' in self.off_formation) or
-                (self.off_position == 'Y' and '230' in self.off_formation) or
-                (self.off_position == 'Y' and '023' in self.off_formation)
-                ):
+        elif self._is_strong_side_te():
             match self.route:
                 case 'S Screen (S)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
                     elif ('Nickel' in self.def_formation or 'Dime' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case 'F Flat (0-4)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
                     elif ('Nickel' in self.def_formation or 'Dime' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case '0 Dig (0-4)':
                     if('43' in self.def_formation):
                         prim_assigned = 'MLB'
@@ -1084,7 +976,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                     if('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
                     elif ('Nickel' in self.def_formation or 'Dime' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case '2 Slant (5-8)':
                     if('43' in self.def_formation):
                         prim_assigned = 'MLB'
@@ -1097,11 +989,11 @@ class Cover3CloudAssignment(CoverageAssignments):
                     if('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
                     elif('Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                         # todo: rewrite this logic expression to a more organized state
                     elif('Dime' in self.def_formation):
                         if('43' in self.def_formation):
-                            prim_assigned = 'RCB'
+                            prim_assigned = 'LCB'
                         elif ('34'in self.def_formation):
                             prim_assigned = 'SLB'                                       
                 case '4 Curl (9-12)':
@@ -1114,7 +1006,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                             prim_assigned = 'SILB'                                 
                 case '5 Deep Out (13-18)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     elif ('Nickel' in self.def_formation or 'Dime' in self.def_formation):
                         prim_assigned = 'SS'                                      
                 case '6 Deep In (13-18)':
@@ -1124,7 +1016,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                         prim_assigned = 'FS'
                 case '7 Corner (19-26)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     elif ('Nickel' in self.def_formation or 'Dime' in self.def_formation):
                         prim_assigned = 'SS'                             
                 case '8 Post (19-26)':
@@ -1139,7 +1031,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                         prim_assigned = 'FS'
                 case 'W Wheel (9-18)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     elif ('Nickel' in self.def_formation or 'Dime' in self.def_formation):
                         prim_assigned = 'SS'
                 case 'D Deep Fade (40+)':
@@ -1220,12 +1112,12 @@ class Cover3CloudAssignment(CoverageAssignments):
                         if ('Regular' in self.def_formation):
                             prim_assigned = 'SLB'
                         else:
-                            prim_assigned = 'RCB'
+                            prim_assigned = 'LCB'
                     case 'F Flat (0-4)':
                         if ('Regular' in self.def_formation):
                             prim_assigned = 'SLB'
                         else:
-                            prim_assigned = 'RCB'
+                            prim_assigned = 'LCB'
                     case '0 Dig (0-4)':
                         if ('43' in self.def_formation):
                             prim_assigned = 'MLB'
@@ -1238,7 +1130,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                         if ('Regular' in self.def_formation):
                             prim_assigned = 'SLB'
                         else:
-                            prim_assigned = 'RCB'
+                            prim_assigned = 'LCB'
                     case '2 Slant (5-8)':
                         if ('43' in self.def_formation):
                             prim_assigned = 'MLB'
@@ -1267,7 +1159,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                         if ('Regular' in self.def_formation):
                             prim_assigned = 'SLB'
                         else:
-                            prim_assigned = 'RCB'
+                            prim_assigned = 'LCB'
         elif self.off_position == 'FB':
             if ('43' in self.def_formation):
                 prim_assigned = 'MLB'
@@ -1293,40 +1185,36 @@ class Cover3SkyAssignment(CoverageAssignments):
         # The FS has the deep middle third; each corner has the deep third on his side.
         if self.route in self.DEEP_INSIDE_ROUTES:
             return 'FS'
-        return 'LCB' if self._is_left_side() else 'RCB'
+        return 'RCB' if self._is_weak_side() else 'LCB'
 
     def apply_shell(self, prim_assigned, doub_assigned):
         # The FS and both corners play deep thirds; the SS rotates down to the strong flat.
         if self.route in self.SHORT_ROUTES:
-            if prim_assigned == 'LCB':
+            if prim_assigned == 'RCB':
                 prim_assigned = 'NB'
-            elif prim_assigned == 'RCB':
+            elif prim_assigned == 'LCB':
                 prim_assigned = 'SS'
         elif (self.route in self.DEEP_OUTSIDE_ROUTES and prim_assigned is not None
-              and prim_assigned not in ('FS', 'LCB', 'RCB')):
+              and prim_assigned not in ('FS', 'RCB', 'LCB')):
             # Only the three deep defenders cover deep outside routes (including the wheel).
-            prim_assigned = 'LCB' if self._is_left_side() else 'RCB'
+            prim_assigned = 'RCB' if self._is_weak_side() else 'LCB'
         return prim_assigned, doub_assigned
 
     def assign(self):
         prim_assigned = None
         doub_assigned = None
-        if (self.off_position == 'X(SE)' or
-            (self.off_position == 'Z(FL)' and '131' in self.off_formation) or
-            (self.off_position == 'T' and '221' in self.off_formation) or
-            (self.off_position == 'T' and '230' in self.off_formation)
-            ):
+        if self._is_weak_side_outside():
             match self.route:
                 case 'S Screen (S)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case 'F Flat (0-4)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case '0 Dig (0-4)':
                     if ('43' in self.def_formation):
                         if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
@@ -1342,7 +1230,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case '2 Slant (5-8)':
                     if ('43' in self.def_formation):
                         if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
@@ -1358,7 +1246,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'                                    
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
@@ -1372,34 +1260,34 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'WILB'
                 case '5 Deep Out (13-18)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
                 case '6 Deep In (13-18)':
                     prim_assigned = 'FS'
                 case '7 Corner (19-26)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
                 case '8 Post (19-26)':
                     prim_assigned = 'FS'
                 case '9 Fade (27-39)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
                 case 'W Wheel (9-18)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
                 case 'D Deep Fade (40+)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'                                                                      
-        elif (self.off_position == 'Z(FL)' or self.off_position == 'U'):
+        elif self._is_strong_side_outside():
             match self.route:
                 case 'S Screen (S)':
                     if ('Regular' in self.def_formation):
@@ -1410,7 +1298,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                         else:
                             prim_assigned = 'SLB'
                     else:
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case 'F Flat (0-4)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
@@ -1420,7 +1308,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                         else:
                             prim_assigned = 'SLB'
                     else:
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case '0 Dig (0-4)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'
@@ -1438,7 +1326,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                         else:
                             prim_assigned = 'SLB'
                     else:
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case '2 Slant (5-8)':
                     if('Regular' in self.def_formation):
                         prim_assigned = 'SS'
@@ -1461,7 +1349,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                         else:
                             prim_assigned = 'SLB'
                     else:
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case '4 Curl (9-12)':
                     # todo: there is a better way to write these conditional statements
                     if('Regular' in self.def_formation):
@@ -1478,50 +1366,45 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'SLB'
                 case '5 Deep Out (13-18)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
                 case '6 Deep In (13-18)':
                     prim_assigned = 'FS'
                 case '7 Corner (19-26)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
                 case '8 Post (19-26)':
                     prim_assigned = 'FS'
                 case '9 Fade (27-39)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
                 case 'W Wheel (9-18)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
                 case 'D Deep Fade (40+)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
-        elif (self.off_position == 'R' and '014 ' in self.off_formation or
-                self.off_position == 'R' and '023' in self.off_formation or
-                self.off_position == 'R' and '104' in self.off_formation or
-                self.off_position == 'R' and '113 ' in self.off_formation or
-                self.off_position == 'V'
-                ):
+        elif self._is_weak_side_slot():
             match self.route:
                 case 'S Screen (S)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case 'F Flat (0-4)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case '0 Dig (0-4)':
                     if ('43' in self.def_formation):
                         if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
@@ -1537,7 +1420,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case '2 Slant (5-8)':
                     if ('43' in self.def_formation):
                         if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
@@ -1553,7 +1436,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'                                    
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
@@ -1567,39 +1450,34 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'WILB'
                 case '5 Deep Out (13-18)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
                 case '6 Deep In (13-18)':
                     prim_assigned = 'FS'
                 case '7 Corner (19-26)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
                 case '8 Post (19-26)':
                     prim_assigned = 'FS'
                 case '9 Fade (27-39)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
                 case 'W Wheel (9-18)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
                 case 'D Deep Fade (40+)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
-        elif (self.off_position == 'R' and '005' in self.off_formation or
-                self.off_position == 'R' and '014t' in self.off_formation or
-                self.off_position == 'R' and '113t' in self.off_formation or
-                self.off_position == 'R' and '203' in self.off_formation or
-                self.off_position == 'S'
-                ):
+        elif self._is_strong_side_slot():
                 # todo: there are better ways to write these conditional statements
             match self.route:
                 case 'S Screen (S)':
@@ -1611,7 +1489,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                         else:
                             prim_assigned = 'SLB'
                     else:
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case 'F Flat (0-4)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
@@ -1621,7 +1499,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                         else:
                             prim_assigned = 'SLB'
                     else:
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case '0 Dig (0-4)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'                                    
@@ -1639,7 +1517,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                         else:
                             prim_assigned = 'SLB'
                     else:
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case '2 Slant (5-8)':
                     if('Regular' in self.def_formation):
                         prim_assigned = 'SS'
@@ -1662,7 +1540,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                         else:
                             prim_assigned = 'SLB'
                     else:
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case '4 Curl (9-12)':
                     if('Regular' in self.def_formation):
                         prim_assigned = 'SS'
@@ -1678,43 +1556,39 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'SLB'
                 case '5 Deep Out (13-18)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
                 case '6 Deep In (13-18)':
                     prim_assigned = 'FS'
                 case '7 Corner (19-26)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
                 case '8 Post (19-26)':
                     prim_assigned = 'FS'                                 
                 case '9 Fade (27-39)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
                 case 'W Wheel (9-18)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'                                  
                 case 'D Deep Fade (40+)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
-        elif ((self.off_position == 'Y' and '014t' in self.off_formation) or 
-                (self.off_position == 'T' and '023' in self.off_formation) or
-                (self.off_position == 'T' and '122' in self.off_formation) or
-                (self.off_position == 'T' and '131' in self.off_formation)
-                ):
+        elif self._is_weak_side_te():
             match self.route:
                 case 'S Screen (S)':
                     if ('Nickel' in self.def_formation or 'Dime' in self.def_formation):
                         if('43' in self.def_formation):
-                            prim_assigned = 'LCB'
+                            prim_assigned = 'RCB'
                         elif ('34' in self.def_formation):
                             prim_assigned = 'WLB'
                     else:
@@ -1725,7 +1599,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                 case 'F Flat (0-4)':
                     if ('Nickel' in self.def_formation or 'Dime' in self.def_formation):
                         if('43' in self.def_formation):
-                            prim_assigned = 'LCB'
+                            prim_assigned = 'RCB'
                         elif ('34' in self.def_formation):
                             prim_assigned = 'WLB'    
                     else:
@@ -1752,7 +1626,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'WILB'
                     else:
                         if('43' in self.def_formation):
-                            prim_assigned = 'LCB'
+                            prim_assigned = 'RCB'
                         elif ('34' in self.def_formation):
                             prim_assigned = 'WLB'                                            
                 case '2 Slant (5-8)':
@@ -1774,7 +1648,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'WILB'
                     else:
                         if('43' in self.def_formation):
-                            prim_assigned = 'LCB'
+                            prim_assigned = 'RCB'
                         elif ('34' in self.def_formation):
                             prim_assigned = 'WLB'                                                  
                 case '4 Curl (9-12)':
@@ -1790,14 +1664,14 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'SILB'                                          
                 case '5 Deep Out (13-18)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
                 case '6 Deep In (13-18)':
                     prim_assigned = 'FS'
                 case '7 Corner (19-26)':
                     if('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
                 case '8 Post (19-26)':
@@ -1806,21 +1680,12 @@ class Cover3SkyAssignment(CoverageAssignments):
                     prim_assigned = 'FS'                             
                 case 'W Wheel (9-18)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'                                 
                 case 'D Deep Fade (40+)':
                     prim_assigned = 'FS'
-        elif ((self.off_position == 'Y' and '014 ' in self.off_formation) or
-                (self.off_position == 'Y' and '113 ' in self.off_formation) or
-                (self.off_position == 'Y' and '122' in self.off_formation) or
-                (self.off_position == 'Y' and '221' in self.off_formation) or
-                (self.off_position == 'Y' and '113t' in self.off_formation) or
-                (self.off_position == 'Y' and '131' in self.off_formation) or
-                (self.off_position == 'Y' and '212' in self.off_formation) or
-                (self.off_position == 'Y' and '230' in self.off_formation) or
-                (self.off_position == 'Y' and '023' in self.off_formation)
-                ):
+        elif self._is_strong_side_te():
             match self.route:
                 case 'S Screen (S)':
                     if ('Regular' in self.def_formation):
@@ -1878,7 +1743,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                         prim_assigned = 'SS'
                     else:
                         if '43' in self.def_formation:
-                            prim_assigned = 'RCB'
+                            prim_assigned = 'LCB'
                         elif '34' in self.def_formation:
                             prim_assigned = 'SLB'
                 case '4 Curl (9-12)':
@@ -1896,12 +1761,12 @@ class Cover3SkyAssignment(CoverageAssignments):
                     if ('Dime' in self.def_formation):
                         prim_assigned = 'DB'
                     else:
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case '6 Deep In (13-18)':
                     prim_assigned = 'FS'
                 case '7 Corner (19-26)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
                 case '8 Post (19-26)':
@@ -1910,7 +1775,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                     prim_assigned = 'FS'
                 case 'W Wheel (9-18)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
                 case 'D Deep Fade (40+)':
@@ -1925,12 +1790,12 @@ class Cover3SkyAssignment(CoverageAssignments):
                         if ('Regular' in self.def_formation):
                             prim_assigned = 'WLB'
                         else:
-                            prim_assigned = 'LCB'
+                            prim_assigned = 'RCB'
                     case 'F Flat (0-4)':
                         if ('Regular' in self.def_formation):
                             prim_assigned = 'WLB'
                         else:
-                            prim_assigned = 'LCB'
+                            prim_assigned = 'RCB'
                     case '0 Dig (0-4)':
                         if ('43' in self.def_formation):
                             if ('Nickel' in self.def_formation):
@@ -1946,7 +1811,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                         if ('Regular' in self.def_formation):
                             prim_assigned = 'WLB'
                         else:
-                            prim_assigned = 'LCB'
+                            prim_assigned = 'RCB'
                     case '2 Slant (5-8)':
                         if ('43' in self.def_formation):
                             if ('Nickel' in self.def_formation):
@@ -1984,7 +1849,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                         if ('Regular' in self.def_formation):
                             prim_assigned = 'WLB'
                         else:
-                            prim_assigned = 'LCB'
+                            prim_assigned = 'RCB'
             else:
                 match self.route:
                     case 'S Screen (S)':
@@ -1994,10 +1859,10 @@ class Cover3SkyAssignment(CoverageAssignments):
                             elif ('Nickel' in self.def_formation):
                                 prim_assigned = 'SS'
                             else:
-                                prim_assigned = 'RCB'
+                                prim_assigned = 'LCB'
                         elif ('34' in self.def_formation):
                             if ('Dime Personnel' in self.def_formation):
-                                prim_assigned = 'RCB'
+                                prim_assigned = 'LCB'
                             else:
                                 prim_assigned = 'SLB'
                     case 'F Flat (0-4)':
@@ -2007,10 +1872,10 @@ class Cover3SkyAssignment(CoverageAssignments):
                             elif ('Nickel' in self.def_formation):
                                 prim_assigned = 'SS'
                             else:
-                                prim_assigned = 'RCB'
+                                prim_assigned = 'LCB'
                         elif ('34' in self.def_formation):
                             if ('Dime' in self.def_formation):
-                                prim_assigned = 'RCB'
+                                prim_assigned = 'LCB'
                             else:
                                 prim_assigned = 'SLB'
                     case '0 Dig (0-4)':
@@ -2031,10 +1896,10 @@ class Cover3SkyAssignment(CoverageAssignments):
                             elif ('Nickel' in self.def_formation):
                                 prim_assigned = 'SS'
                             else:
-                                prim_assigned = 'RCB'
+                                prim_assigned = 'LCB'
                         elif ('34' in self.def_formation):
                             if ('Dime' in self.def_formation):
-                                prim_assigned = 'RCB'
+                                prim_assigned = 'LCB'
                             else:
                                 prim_assigned = 'SLB'
                     case '2 Slant (5-8)':
@@ -2077,9 +1942,9 @@ class Cover3SkyAssignment(CoverageAssignments):
                             elif ('Nickel' in self.def_formation):
                                 prim_assigned = 'SS'
                             else:
-                                prim_assigned = 'RCB'
+                                prim_assigned = 'LCB'
                         elif ('34' in self.def_formation and 'Dime' in self.def_formation):
-                            prim_assigned = 'RCB'
+                            prim_assigned = 'LCB'
         elif self.off_position == 'FB':
             # todo: check to see if more route based logic is needed here
             if ('34' in self.def_formation):
@@ -2105,43 +1970,39 @@ class Cover4Assignment(CoverageAssignments):
 
     def deep_zone_defender(self):
         # Safeties have the two inside quarters, corners the two outside quarters.
-        left = self._is_left_side()
+        weak = self._is_weak_side()
         if self.route in self.DEEP_INSIDE_ROUTES:
-            return 'FS' if left else 'SS'
-        return 'LCB' if left else 'RCB'
+            return 'FS' if weak else 'SS'
+        return 'RCB' if weak else 'LCB'
 
     def apply_shell(self, prim_assigned, doub_assigned):
         # Both safeties and both corners play deep quarters; nickel and dime backs play underneath.
         if self.route in self.SHORT_ROUTES:
-            if prim_assigned == 'LCB':
+            if prim_assigned == 'RCB':
                 prim_assigned = 'NB'
-            elif prim_assigned == 'RCB':
+            elif prim_assigned == 'LCB':
                 prim_assigned = 'DB'
         elif (self.route in self.DEEP_OUTSIDE_ROUTES and prim_assigned is not None
-              and prim_assigned not in ('FS', 'SS', 'LCB', 'RCB')):
+              and prim_assigned not in ('FS', 'SS', 'RCB', 'LCB')):
             # Only the four deep defenders cover deep outside routes (including the wheel).
-            prim_assigned = 'LCB' if self._is_left_side() else 'RCB'
+            prim_assigned = 'RCB' if self._is_weak_side() else 'LCB'
         return prim_assigned, doub_assigned
 
     def assign(self):
         prim_assigned = None
         doub_assigned = None
-        if (self.off_position == 'X(SE)' or
-            (self.off_position == 'Z(FL)' and '131' in self.off_formation) or
-            (self.off_position == 'T' and '221' in self.off_formation) or
-            (self.off_position == 'T' and '230' in self.off_formation)
-            ):
+        if self._is_weak_side_outside():
             match self.route:
                 case 'S Screen (S)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case 'F Flat (0-4)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case '0 Dig (0-4)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'
@@ -2154,7 +2015,7 @@ class Cover4Assignment(CoverageAssignments):
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case '2 Slant (5-8)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'
@@ -2167,7 +2028,7 @@ class Cover4Assignment(CoverageAssignments):
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'
@@ -2178,34 +2039,34 @@ class Cover4Assignment(CoverageAssignments):
                             prim_assigned = 'SLB'
                 case '5 Deep Out (13-18)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
                 case '6 Deep In (13-18)':
                     prim_assigned = 'FS'
                 case '7 Corner (19-26)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
                 case '8 Post (19-26)':
                     prim_assigned = 'FS'
                 case '9 Fade (27-39)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
                 case 'W Wheel (9-18)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case 'D Deep Fade (40+)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
-        elif (self.off_position == 'Z(FL)' or self.off_position == 'U'):
+        elif self._is_strong_side_outside():
             match self.route:
                 case 'S Screen (S)':
                     if ('Regular' in self.def_formation):
@@ -2265,21 +2126,21 @@ class Cover4Assignment(CoverageAssignments):
                             prim_assigned = 'SLB'
                 case '5 Deep Out (13-18)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
                 case '6 Deep In (13-18)':
                     prim_assigned = 'SS'
                 case '7 Corner (19-26)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
                 case '8 Post (19-26)':
                     prim_assigned = 'SS'
                 case '9 Fade (27-39)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
                 case 'W Wheel (9-18)':
@@ -2292,26 +2153,21 @@ class Cover4Assignment(CoverageAssignments):
                             prim_assigned = 'SLB'
                 case 'D Deep Fade (40+)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
-        elif (self.off_position == 'R' and '014 ' in self.off_formation or
-                self.off_position == 'R' and '023' in self.off_formation or
-                self.off_position == 'R' and '104' in self.off_formation or
-                self.off_position == 'R' and '113 ' in self.off_formation or
-                self.off_position == 'V'
-                ):
+        elif self._is_weak_side_slot():
             match self.route:
                 case 'S Screen (S)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case 'F Flat (0-4)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case '0 Dig (0-4)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'
@@ -2324,7 +2180,7 @@ class Cover4Assignment(CoverageAssignments):
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case '2 Slant (5-8)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'
@@ -2337,7 +2193,7 @@ class Cover4Assignment(CoverageAssignments):
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'
@@ -2348,39 +2204,34 @@ class Cover4Assignment(CoverageAssignments):
                             prim_assigned = 'SLB'
                 case '5 Deep Out (13-18)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
                 case '6 Deep In (13-18)':
                     prim_assigned = 'FS'
                 case '7 Corner (19-26)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
                 case '8 Post (19-26)':
                     prim_assigned = 'FS'
                 case '9 Fade (27-39)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
                 case 'W Wheel (9-18)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case 'D Deep Fade (40+)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
-        elif (self.off_position == 'R' and '005' in self.off_formation or
-                self.off_position == 'R' and '014t' in self.off_formation or
-                self.off_position == 'R' and '113t' in self.off_formation or
-                self.off_position == 'R' and '203' in self.off_formation or
-                self.off_position == 'S'
-                ):
+        elif self._is_strong_side_slot():
             match self.route:
                 case 'S Screen (S)':
                     if ('Regular' in self.def_formation):
@@ -2440,21 +2291,21 @@ class Cover4Assignment(CoverageAssignments):
                             prim_assigned = 'SLB'
                 case '5 Deep Out (13-18)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
                 case '6 Deep In (13-18)':
                     prim_assigned = 'SS'
                 case '7 Corner (19-26)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
                 case '8 Post (19-26)':
                     prim_assigned = 'SS'
                 case '9 Fade (27-39)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
                 case 'W Wheel (9-18)':
@@ -2467,25 +2318,21 @@ class Cover4Assignment(CoverageAssignments):
                             prim_assigned = 'SLB'
                 case 'D Deep Fade (40+)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
-        elif ((self.off_position == 'Y' and '014t' in self.off_formation) or
-                (self.off_position == 'T' and '023' in self.off_formation) or
-                (self.off_position == 'T' and '122' in self.off_formation) or
-                (self.off_position == 'T' and '131' in self.off_formation)
-                ):
+        elif self._is_weak_side_te():
             match self.route:
                 case 'S Screen (S)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case 'F Flat (0-4)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case '0 Dig (0-4)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'
@@ -2498,7 +2345,7 @@ class Cover4Assignment(CoverageAssignments):
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case '2 Slant (5-8)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'
@@ -2511,7 +2358,7 @@ class Cover4Assignment(CoverageAssignments):
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                 case '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'
@@ -2522,14 +2369,14 @@ class Cover4Assignment(CoverageAssignments):
                             prim_assigned = 'SLB'
                 case '5 Deep Out (13-18)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
                 case '6 Deep In (13-18)':
                     prim_assigned = 'FS'
                 case '7 Corner (19-26)':
                     if ('Regular' in self.def_formation):
-                        prim_assigned = 'LCB'
+                        prim_assigned = 'RCB'
                     else:
                         prim_assigned = 'NB'
                 case '8 Post (19-26)':
@@ -2540,16 +2387,7 @@ class Cover4Assignment(CoverageAssignments):
                     prim_assigned = 'FS'
                 case 'D Deep Fade (40+)':
                     prim_assigned = 'FS'
-        elif ((self.off_position == 'Y' and '014 ' in self.off_formation) or
-                (self.off_position == 'Y' and '113 ' in self.off_formation) or
-                (self.off_position == 'Y' and '122' in self.off_formation) or
-                (self.off_position == 'Y' and '221' in self.off_formation) or
-                (self.off_position == 'Y' and '113t' in self.off_formation) or
-                (self.off_position == 'Y' and '131' in self.off_formation) or
-                (self.off_position == 'Y' and '212' in self.off_formation) or
-                (self.off_position == 'Y' and '230' in self.off_formation) or
-                (self.off_position == 'Y' and '023' in self.off_formation)
-                ):
+        elif self._is_strong_side_te():
             match self.route:
                 case 'S Screen (S)':
                     if ('Regular' in self.def_formation):
@@ -2560,7 +2398,7 @@ class Cover4Assignment(CoverageAssignments):
                         else:
                             prim_assigned = 'SLB'
                     else:
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case 'F Flat (0-4)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
@@ -2570,7 +2408,7 @@ class Cover4Assignment(CoverageAssignments):
                         else:
                             prim_assigned = 'SLB'
                     else:
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case '0 Dig (0-4)':
                     if ('43' in self.def_formation):
                         if ('Nickel' in self.def_formation):
@@ -2591,7 +2429,7 @@ class Cover4Assignment(CoverageAssignments):
                         else:
                             prim_assigned = 'SLB'
                     else:
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case '2 Slant (5-8)':
                     if ('43' in self.def_formation):
                         if ('Nickel' in self.def_formation):
@@ -2612,7 +2450,7 @@ class Cover4Assignment(CoverageAssignments):
                         else:
                             prim_assigned = 'SLB'
                     else:
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                 case '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         if ('Nickel' in self.def_formation):
@@ -2626,14 +2464,14 @@ class Cover4Assignment(CoverageAssignments):
                             prim_assigned = 'SLB'
                 case '5 Deep Out (13-18)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
                 case '6 Deep In (13-18)':
                     prim_assigned = 'FS'
                 case '7 Corner (19-26)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'RCB'
+                        prim_assigned = 'LCB'
                     else:
                         prim_assigned = 'DB'
                 case '8 Post (19-26)':
@@ -2654,12 +2492,12 @@ class Cover4Assignment(CoverageAssignments):
                         if ('Regular' in self.def_formation):
                             prim_assigned = 'WLB'
                         else:
-                            prim_assigned = 'LCB'
+                            prim_assigned = 'RCB'
                     case 'F Flat (0-4)':
                         if ('Regular' in self.def_formation):
                             prim_assigned = 'WLB'
                         else:
-                            prim_assigned = 'LCB'
+                            prim_assigned = 'RCB'
                     case '0 Dig (0-4)':
                         if ('43' in self.def_formation):
                             if ('Nickel' in self.def_formation):
@@ -2675,7 +2513,7 @@ class Cover4Assignment(CoverageAssignments):
                         if ('Regular' in self.def_formation):
                             prim_assigned = 'WLB'
                         else:
-                            prim_assigned = 'LCB'
+                            prim_assigned = 'RCB'
                     case '2 Slant (5-8)':
                         if ('43' in self.def_formation):
                             if ('Nickel' in self.def_formation):
@@ -2713,7 +2551,7 @@ class Cover4Assignment(CoverageAssignments):
                         if ('Regular' in self.def_formation):
                             prim_assigned = 'WLB'
                         else:
-                            prim_assigned = 'LCB'
+                            prim_assigned = 'RCB'
             else:
                 match self.route:
                     case 'S Screen (S)':
@@ -2723,10 +2561,10 @@ class Cover4Assignment(CoverageAssignments):
                             elif ('Nickel' in self.def_formation):
                                 prim_assigned = 'MLB'
                             else:
-                                prim_assigned = 'RCB'
+                                prim_assigned = 'LCB'
                         else:
                             if ('Dime' in self.def_formation):
-                                prim_assigned = 'RCB'
+                                prim_assigned = 'LCB'
                             else:
                                 prim_assigned = 'SLB'
                     case 'F Flat (0-4)':
@@ -2736,10 +2574,10 @@ class Cover4Assignment(CoverageAssignments):
                             elif ('Nickel' in self.def_formation):
                                 prim_assigned = 'MLB'
                             else:
-                                prim_assigned = 'RCB'
+                                prim_assigned = 'LCB'
                         else:
                             if ('Dime' in self.def_formation):
-                                prim_assigned = 'RCB'
+                                prim_assigned = 'LCB'
                             else:
                                 prim_assigned = 'SLB'
                     case '0 Dig (0-4)':
@@ -2760,10 +2598,10 @@ class Cover4Assignment(CoverageAssignments):
                             elif ('Nickel' in self.def_formation):
                                 prim_assigned = 'MLB'
                             else:
-                                prim_assigned = 'RCB'
+                                prim_assigned = 'LCB'
                         else:
                             if ('Dime' in self.def_formation):
-                                prim_assigned = 'RCB'
+                                prim_assigned = 'LCB'
                             else:
                                 prim_assigned = 'SLB'
                     case '2 Slant (5-8)':
@@ -2806,10 +2644,10 @@ class Cover4Assignment(CoverageAssignments):
                             elif ('Nickel' in self.def_formation):
                                 prim_assigned = 'MLB'
                             else:
-                                prim_assigned = 'RCB'
+                                prim_assigned = 'LCB'
                         else:
                             if ('Dime' in self.def_formation):
-                                prim_assigned = 'RCB'
+                                prim_assigned = 'LCB'
                             else:
                                 prim_assigned = 'SLB'
         elif self.off_position == 'FB':
@@ -2837,38 +2675,21 @@ class Press1Assignment(CoverageAssignments):
     def assign(self):
         prim_assigned = None
         doub_assigned = None
-        if (self.off_position == 'X(SE)' or
-            (self.off_position == 'Z(FL)' and '131' in self.off_formation) or
-            (self.off_position == 'T' and '221' in self.off_formation) or
-            (self.off_position == 'T' and '230' in self.off_formation)
-            ):
-            prim_assigned = 'LCB'
-        elif (self.off_position == 'Z(FL)' or self.off_position == 'U'):
+        if self._is_weak_side_outside():
             prim_assigned = 'RCB'
-        elif (self.off_position == 'R' and '014' in self.off_formation or
-            self.off_position == 'R' and '023' in self.off_formation or
-            self.off_position == 'R' and '104' in self.off_formation or
-            self.off_position == 'R' and '113' in self.off_formation or
-            self.off_position == 'V'):
+        elif self._is_strong_side_outside():
+            prim_assigned = 'LCB'
+        elif self._is_weak_side_slot():
             if self.off_position == 'V':
                 prim_assigned = 'SS'
             else:
                 prim_assigned = 'NB'
-        elif (self.off_position == 'R' and '005' in self.off_formation or
-                self.off_position == 'R' and '014t' in self.off_formation or
-                self.off_position == 'R' and '113t' in self.off_formation or
-                self.off_position == 'R' and '203' in self.off_formation or
-                self.off_position == 'S'
-                ):
+        elif self._is_strong_side_slot():
                 if self.off_position == 'R':
                     prim_assigned = 'NB' 
                 else:
                     prim_assigned = 'DB'
-        elif (self.off_position == 'Y' and '014t' in self.off_formation or 
-            (self.off_position == 'T' and '023' in self.off_formation) or
-            (self.off_position == 'T' and '122' in self.off_formation) or
-            (self.off_position == 'T' and '131' in self.off_formation)
-            ):
+        elif self._is_weak_side_te():
             if self.off_position == 'Y':
                 prim_assigned = 'SS'
             else:
@@ -2879,16 +2700,7 @@ class Press1Assignment(CoverageAssignments):
                         prim_assigned = 'WLB'
                     else:
                         prim_assigned = 'NB'
-        elif ((self.off_position == 'Y' and '014 ' in self.off_formation) or
-                (self.off_position == 'Y' and '113 ' in self.off_formation) or
-                (self.off_position == 'Y' and '122' in self.off_formation) or
-                (self.off_position == 'Y' and '221' in self.off_formation) or
-                (self.off_position == 'Y' and '113t' in self.off_formation) or
-                (self.off_position == 'Y' and '131' in self.off_formation) or
-                (self.off_position == 'Y' and '212' in self.off_formation) or
-                (self.off_position == 'Y' and '230' in self.off_formation) or
-                (self.off_position == 'Y' and '023' in self.off_formation)
-                ):
+        elif self._is_strong_side_te():
             prim_assigned = 'SS'
         elif self.off_position == 'RB':
             if '43' in self.def_formation:
@@ -2901,8 +2713,7 @@ class Press1Assignment(CoverageAssignments):
         elif self.off_position == 'FB':
             prim_assigned = 'SLB'
         # Check for implicit zone double coverages (deep zones).
-        if (self.route == '6 Deep In (13-18)' or
-            self.route == '8 Post (19-26)'):     
+        if self.route in self.DEEP_INSIDE_ROUTES:
             doub_assigned = 'FS'
         return self.finalize(prim_assigned, doub_assigned)
 
@@ -2911,40 +2722,22 @@ class Press2Assignment(CoverageAssignments):
     def assign(self):
         prim_assigned = None
         doub_assigned = None
-        if (self.off_position == 'X(SE)' or
-            (self.off_position == 'Z(FL)' and '131' in self.off_formation) or
-            (self.off_position == 'T' and '221' in self.off_formation) or
-            (self.off_position == 'T' and '230' in self.off_formation)
-            ):
-            prim_assigned = 'LCB'
-        elif (self.off_position == 'Z(FL)' or self.off_position == 'U'):
+        if self._is_weak_side_outside():
             prim_assigned = 'RCB'
-        elif (self.off_position == 'R' and '014 ' in self.off_formation or
-                self.off_position == 'R' and '023' in self.off_formation or
-                self.off_position == 'R' and '104' in self.off_formation or
-                self.off_position == 'R' and '113 ' in self.off_formation or
-                self.off_position == 'V'
-                ):
+        elif self._is_strong_side_outside():
+            prim_assigned = 'LCB'
+        elif self._is_weak_side_slot():
             if self.off_position == 'V':
                 # Both safeties are deep, so the remaining underneath linebacker takes the third slot.
                 prim_assigned = 'MLB' if '43' in self.def_formation else 'SLB'
             else:
                 prim_assigned = 'NB'
-        elif (self.off_position == 'R' and '005' in self.off_formation or
-                self.off_position == 'R' and '014t' in self.off_formation or
-                self.off_position == 'R' and '113t' in self.off_formation or
-                self.off_position == 'R' and '203' in self.off_formation or
-                self.off_position == 'S'
-                ):
+        elif self._is_strong_side_slot():
                 if self.off_position == 'R':
                     prim_assigned = 'NB' 
                 else:
                     prim_assigned = 'DB'
-        elif ((self.off_position == 'Y' and '014t' in self.off_formation) or 
-            (self.off_position == 'T' and '023' in self.off_formation) or
-            (self.off_position == 'T' and '122' in self.off_formation) or
-            (self.off_position == 'T' and '131' in self.off_formation)
-            ):
+        elif self._is_weak_side_te():
             if('Regular' in self.def_formation or 'Nickel' in self.def_formation):
                 prim_assigned = 'WLB'
             else:   
@@ -2952,16 +2745,7 @@ class Press2Assignment(CoverageAssignments):
                     prim_assigned = 'MLB'
                 else:
                     prim_assigned = 'WLB'
-        elif ((self.off_position == 'Y' and '014 ' in self.off_formation) or
-                (self.off_position == 'Y' and '113 ' in self.off_formation) or
-                (self.off_position == 'Y' and '122' in self.off_formation) or
-                (self.off_position == 'Y' and '221' in self.off_formation) or
-                (self.off_position == 'Y' and '113t' in self.off_formation) or
-                (self.off_position == 'Y' and '131' in self.off_formation) or
-                (self.off_position == 'Y' and '212' in self.off_formation) or
-                (self.off_position == 'Y' and '230' in self.off_formation) or
-                (self.off_position == 'Y' and '023' in self.off_formation)
-                ):
+        elif self._is_strong_side_te():
                     if('Regular' in self.def_formation or 'Nickel' in self.def_formation):
                         if ('43' in self.def_formation):
                             prim_assigned = 'MLB'
@@ -2983,19 +2767,7 @@ class Press2Assignment(CoverageAssignments):
         elif self.off_position == 'FB':
             prim_assigned = 'SLB'
         if self.route in self.DEEP_OUTSIDE_ROUTES:  # includes the wheel; see DEEP_OUTSIDE_ROUTES
-            if (self.off_position == 'X(SE)' or
-                (self.off_position == 'Z(FL)' and '131' in self.off_formation) or
-                (self.off_position == 'T' and '221' in self.off_formation) or
-                (self.off_position == 'T' and '230' in self.off_formation) or
-                (self.off_position == 'T' and '023' in self.off_formation) or
-                (self.off_position == 'T' and '122' in self.off_formation) or
-                (self.off_position == 'T' and '131' in self.off_formation) or
-                (self.off_position == 'V') or
-                (self.off_position == 'R' and '014 ' in self.off_formation) or
-                (self.off_position == 'R' and '113 ' in self.off_formation) or
-                (self.off_position == 'R' and '104' in self.off_formation) or
-                (self.off_position == 'Y' and '014t' in self.off_formation)
-                ):
+            if self._is_weak_side_receiver():
                 doub_assigned = 'FS'
             else:
                 doub_assigned = 'SS'
