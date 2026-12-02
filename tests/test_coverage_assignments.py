@@ -107,18 +107,19 @@ def _sweep(cls):
 @pytest.mark.parametrize("cls", [Cover3SkyAssignment, Cover4Assignment], ids=lambda c: c.__name__)
 def test_corners_stay_deep_and_nickel_backs_stay_underneath(cls):
     # Cover-3 Sky and Cover-4 both drop the corners into deep zones.
+    deep = {"FS", "LCB", "RCB"} if cls is Cover3SkyAssignment else {"FS", "SS", "LCB", "RCB"}
     for route, position, off_form, def_form, prim, _ in _sweep(cls):
         case = f"{route} {position} {off_form} {def_form} -> {prim}"
         if route in SHORT_ROUTES:
             assert prim not in ("LCB", "RCB"), case
         if route in DEEP_OUTSIDE_ROUTES:
-            assert prim not in ("NB", "DB"), case
+            assert prim is None or prim in deep, case
 
 
-def test_cloud_keeps_nickel_backs_out_of_deep_zones():
+def test_cloud_keeps_deep_outside_routes_with_deep_defenders():
     for route, position, off_form, def_form, prim, _ in _sweep(Cover3CloudAssignment):
         if route in DEEP_OUTSIDE_ROUTES:
-            assert prim not in ("NB", "DB"), f"{route} {position} {off_form} {def_form} -> {prim}"
+            assert prim in (None, "LCB", "FS", "RCB"), f"{route} {position} {off_form} {def_form} -> {prim}"
 
 
 @pytest.mark.parametrize("cls", [Cover2Assignment, Press2Assignment], ids=lambda c: c.__name__)
@@ -170,8 +171,11 @@ def test_rb_deep_routes_are_covered(cls):
         (Cover4Assignment, "7 Corner (19-26)", "RB", "113 Personnel, Weak formation", "34 Eagle, Regular Personnel", ("LCB", None)),
         (Cover3CloudAssignment, "5 Deep Out (13-18)", "RB", "113 Personnel, Weak formation", "43 Under, Dime Personnel", ("FS", None)),
         (Cover3CloudAssignment, "5 Deep Out (13-18)", "RB", "113 Personnel, Strong formation", "43 Under, Dime Personnel", ("RCB", None)),
-        # Sky: non-Weak RB wheel against a 3-4 outside dime.
-        (Cover3SkyAssignment, "W Wheel (9-18)", "RB", "113 Personnel, Strong formation", "34 Eagle, Nickel Personnel", ("SLB", None)),
+        # The wheel counts as a deep outside route: the deep corner on the RB's side covers it.
+        (Cover3SkyAssignment, "W Wheel (9-18)", "RB", "113 Personnel, Strong formation", "34 Eagle, Nickel Personnel", ("RCB", None)),
+        (Cover4Assignment, "W Wheel (9-18)", "RB", "113 Personnel, Weak formation", "43 Under, Nickel Personnel", ("LCB", None)),
+        # Cover-2 safety help now includes the wheel.
+        (Cover2Assignment, "W Wheel (9-18)", "Z(FL)", "113 ", "43 Under, Nickel Personnel", ("RCB", "SS")),
         # Cloud: screen to the second TE against a 3-4 nickel.
         (Cover3CloudAssignment, "S Screen (S)", "T", "122 Personnel, I formation", "34 Eagle, Nickel Personnel", ("WLB", None)),
     ],

@@ -41,9 +41,15 @@ class CoverageAssignments:
         '0 Dig (0-4)', '2 Slant (5-8)', '4 Curl (9-12)',
     )
     DEEP_INSIDE_ROUTES: ClassVar[tuple[str, ...]] = ('6 Deep In (13-18)', '8 Post (19-26)')
-    # Wheel is left out: it can be caught underneath (9-18 yards).
+    # The wheel is counted as a deep outside route: it is covered by the deep defender on
+    # the receiver's side. If it needs adjusting: the wheel starts as a flat route and turns
+    # up the sideline (FOF lists it at 9-18 yards), so in zone coverage it is really a hand-off.
+    # The flat defender picks the receiver up and passes him to the deep defender on that
+    # side. To model that, take 'W Wheel (9-18)' out of this tuple and give the zone
+    # coverages a rule that returns (flat defender, deep defender on that side) for it.
     DEEP_OUTSIDE_ROUTES: ClassVar[tuple[str, ...]] = (
         '5 Deep Out (13-18)', '7 Corner (19-26)', '9 Fade (27-39)', 'D Deep Fade (40+)',
+        'W Wheel (9-18)',
     )
 
     def assign(self):
@@ -533,10 +539,7 @@ class Cover2Assignment(CoverageAssignments):
                         prim_assigned = 'SILB'
         elif self.off_position == 'FB':
             prim_assigned = 'SLB'
-        if (self.route == '5 Deep Out (13-18)' or
-            self.route == '7 Corner (19-26)' or
-            self.route == '9 Fade (27-39)' or
-            self.route == 'D Deep Fade (40+)'):
+        if self.route in self.DEEP_OUTSIDE_ROUTES:  # includes the wheel; see DEEP_OUTSIDE_ROUTES
             if (self.off_position == 'X(SE)' or
                 (self.off_position == 'Z(FL)' and '131' in self.off_formation) or
                 (self.off_position == 'T' and '221' in self.off_formation) or
@@ -574,7 +577,8 @@ class Cover3CloudAssignment(CoverageAssignments):
             if self._is_left_side():
                 if prim_assigned == 'LCB':
                     doub_assigned = 'FS'
-                elif prim_assigned in ('NB', 'DB'):
+                elif prim_assigned != 'FS':
+                    # Only the FS covers other left-side deep outside routes (including the wheel).
                     prim_assigned = 'FS'
             else:
                 prim_assigned = 'RCB'
@@ -1298,7 +1302,9 @@ class Cover3SkyAssignment(CoverageAssignments):
                 prim_assigned = 'NB'
             elif prim_assigned == 'RCB':
                 prim_assigned = 'SS'
-        elif self.route in self.DEEP_OUTSIDE_ROUTES and prim_assigned in ('NB', 'DB'):
+        elif (self.route in self.DEEP_OUTSIDE_ROUTES and prim_assigned is not None
+              and prim_assigned not in ('FS', 'LCB', 'RCB')):
+            # Only the three deep defenders cover deep outside routes (including the wheel).
             prim_assigned = 'LCB' if self._is_left_side() else 'RCB'
         return prim_assigned, doub_assigned
 
@@ -2072,12 +2078,8 @@ class Cover3SkyAssignment(CoverageAssignments):
                                 prim_assigned = 'SS'
                             else:
                                 prim_assigned = 'RCB'
-                        elif ('34' in self.def_formation):
-                            if ('Dime' in self.def_formation):
-                                prim_assigned = 'RCB'
-                            else:
-                                # Matches this RB's screen, flat and out routes in a 3-4.
-                                prim_assigned = 'SLB'
+                        elif ('34' in self.def_formation and 'Dime' in self.def_formation):
+                            prim_assigned = 'RCB'
         elif self.off_position == 'FB':
             # todo: check to see if more route based logic is needed here
             if ('34' in self.def_formation):
@@ -2115,7 +2117,9 @@ class Cover4Assignment(CoverageAssignments):
                 prim_assigned = 'NB'
             elif prim_assigned == 'RCB':
                 prim_assigned = 'DB'
-        elif self.route in self.DEEP_OUTSIDE_ROUTES and prim_assigned in ('NB', 'DB'):
+        elif (self.route in self.DEEP_OUTSIDE_ROUTES and prim_assigned is not None
+              and prim_assigned not in ('FS', 'SS', 'LCB', 'RCB')):
+            # Only the four deep defenders cover deep outside routes (including the wheel).
             prim_assigned = 'LCB' if self._is_left_side() else 'RCB'
         return prim_assigned, doub_assigned
 
@@ -2978,10 +2982,7 @@ class Press2Assignment(CoverageAssignments):
                     prim_assigned = 'SILB'
         elif self.off_position == 'FB':
             prim_assigned = 'SLB'
-        if (self.route == '5 Deep Out (13-18)' or
-            self.route == '7 Corner (19-26)' or
-            self.route == '9 Fade (27-39)' or
-            self.route == 'D Deep Fade (40+)'):
+        if self.route in self.DEEP_OUTSIDE_ROUTES:  # includes the wheel; see DEEP_OUTSIDE_ROUTES
             if (self.off_position == 'X(SE)' or
                 (self.off_position == 'Z(FL)' and '131' in self.off_formation) or
                 (self.off_position == 'T' and '221' in self.off_formation) or
