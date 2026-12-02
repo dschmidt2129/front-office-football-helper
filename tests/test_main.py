@@ -76,12 +76,14 @@ def test_process_button_disabled_during_run_and_reenabled_after(monkeypatch, tmp
     home = main.Home()
     monkeypatch.setattr(home.folder_selector, "get_selected_path", lambda: str(tmp_path))
     states = []
-    _patch_services(monkeypatch, lambda: states.append(home.process_game.isEnabled()))
+    _patch_services(monkeypatch, lambda: states.append(
+        (home.process_game.isEnabled(), home.clear_log.isEnabled())))
 
     home.process_game_click()
 
-    assert states == [False]
+    assert states == [(False, False)]
     assert home.process_game.isEnabled()
+    assert home.clear_log.isEnabled()
 
 
 def test_process_button_reenabled_when_run_raises(monkeypatch, tmp_path):
@@ -98,6 +100,7 @@ def test_process_button_reenabled_when_run_raises(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError):
         home.process_game_click()
     assert home.process_game.isEnabled()
+    assert home.clear_log.isEnabled()
 
 
 def test_process_button_stays_enabled_for_invalid_path(monkeypatch, tmp_path):
@@ -107,3 +110,4 @@ def test_process_button_stays_enabled_for_invalid_path(monkeypatch, tmp_path):
     home.process_game_click()
 
     assert home.process_game.isEnabled()
+    assert home.clear_log.isEnabled()

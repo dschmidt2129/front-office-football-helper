@@ -128,9 +128,10 @@ class Home(QWidget):
         team_combo_index = self.select_team.currentIndex()
         team_combo_text = self.select_team.currentText()
 
-        # Disable the button for the whole run: processing calls processEvents(),
-        # so a second click would otherwise start a nested run.
+        # Disable both buttons for the whole run: processing calls processEvents(),
+        # so a click would otherwise start a nested run or clear the log mid-run.
         self.process_game.setEnabled(False)
+        self.clear_log.setEnabled(False)
         try:
             from front_office_football_service import front_office_football_service
             fof_service = front_office_football_service(path, self.output_box)
@@ -138,6 +139,7 @@ class Home(QWidget):
             logger.info("Game files processed.")
         finally:
             self.process_game.setEnabled(True)
+            self.clear_log.setEnabled(True)
 
     def clear_log_click(self):
         """Clears the output box."""
