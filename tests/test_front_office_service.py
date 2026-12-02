@@ -16,6 +16,9 @@ class DummyGameService:
             raise RuntimeError("unexpected")
         return {"index": index}
 
+    def finalize_receiver_outputs(self, *_args, **_kwargs):
+        self.finalized = getattr(self, "finalized", 0) + 1
+
 
 def test_iterate_through_gamelog_handles_success_and_exceptions(monkeypatch, output_widget):
     monkeypatch.setattr("front_office_football_service.gs", DummyGameService)
@@ -27,3 +30,4 @@ def test_iterate_through_gamelog_handles_success_and_exceptions(monkeypatch, out
     assert any(msg.startswith("IndexError:") for msg in output_widget.messages)
     assert any(msg.startswith("Unexpected error:") for msg in output_widget.messages)
     assert output_widget.messages[-1] == "Finished processing all plays."
+    assert service.gs.finalized == 1

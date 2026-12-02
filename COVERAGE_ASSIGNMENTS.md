@@ -18,6 +18,31 @@ The defensive formation string usually contains a front, personnel group, and co
 
 The checks are substring tests. Most methods do not validate that the formation has exactly one front or personnel group; unmatched combinations can leave an assignment as `None`.
 
+### Defenders Not on the Field
+
+Every `assign()` passes its result through `CoverageAssignments.finalize()`. If a branch names a defender who is not on the field for that front and personnel group, he is replaced by the player who took his spot, as described in Solecismic's *Defensive Philosophy in Front Office Football*:
+
+| ----- | --------- | ------------------------------- | ------------------------------- |
+| Front | Regular   | Nickel                          | Dime                            |
+| `43`  | SLB, MLB, WLB | MLB, WLB, NB (for SLB)      | MLB, NB (for SLB), DB (for WLB) |
+| `34`  | SLB, SILB, WILB, WLB | SLB, SILB, WLB, NB (for WILB) | SLB, WLB, NB (for WILB), DB (for SILB) |
+
+The swap also runs the other way: in Regular personnel an NB assignment goes to the SLB (`43`) or WILB (`34`), and a DB assignment goes to the WLB (`43`) or SILB (`34`). An MLB assignment in a `34` front goes to the SILB (then to the DB in Dime). In Goal Line personnel the FS is replaced by an extra defensive tackle and nobody plays deep, so an FS assignment is dropped (returned as `None`); the linebackers are the same as Regular. If the double defender ends up the same as the primary, the double is dropped. Formations with no recognized front or personnel are left unchanged.
+
+### Coverage Shell Rules
+
+Before the on-field substitution, Cover-3 Sky, Cover-3 Cloud and Cover-4 apply a rule (`apply_shell()`) that keeps each defender in the part of the field the coverage gives him. Short routes are Screen, Flat, Out, Comeback, Dig, Slant and Curl. Deep outside routes are Deep Out, Corner, Fade and Deep Fade (Wheel is excluded).
+
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Coverage      | Rule                                                                                                                                                                                                                                                        |
+| Cover-3 Sky   | The FS and both corners are deep. A corner on a short route is replaced by the NB (left) or SS (right). An NB or DB on a deep outside route is replaced by the corner on that side.                                                                         |
+| Cover-4       | Both corners and both safeties are deep. A corner on a short route is replaced by the NB (left) or DB (right). An NB or DB on a deep outside route is replaced by the corner on that side.                                                                  |
+| Cover-3 Cloud | The cloud is rotated toward X. On deep outside routes the LCB keeps X with the FS as the double, other left-side receivers go to the FS, and right-side receivers go to the RCB. Right-side Deep In/Post goes to the SS. An RCB on a short route is replaced by the SLB. |
+
+"Left side" means the receiver groups the branches already assign to the LCB side: `X(SE)`, `V`, `Z(FL)` in `131`, `T` in `221`/`230`/`023`/`122`/`131`, `R` in `014`/`023`/`104`/`113`, `Y` in `014t`, and a Weak `RB`.
+
+The tables below show what each branch returns **before** these rules and the on-field substitution.
+
 ### Offensive Position Aliases
 
 The game service maps eligible receivers into the positions used by the assignment classes:
@@ -52,7 +77,7 @@ Route does not affect the primary assignment. It only matters indirectly if the 
 | Defensive formation condition    | Offensive player / formation                                             | Primary defender | Double defender |
 | Any                              | `X(SE)`; `Z(FL)` in `131`; `T` in `221` or `230`                         | LCB              | None            |
 | Any                              | Other `Z(FL)` or `U`                                                     | RCB              | None            |
-| Any                              | `R` in `014`, `023`, or `113`                                            | NB               | None            |
+| Any                              | `R` in `014`, `023`, `104`, or `113`                                            | NB               | None            |
 | Any                              | `V`                                                                      | SS               | None            |
 | Any                              | `R` in `005`, `014t`, `113t`, or `203`                                   | NB               | None            |
 | Any                              | `S`                                                                      | DB               | None            |
@@ -75,16 +100,15 @@ This class uses route groups to assign underneath defenders and, for selected ro
 | ----------------------------- | ------------------------------------------------------------------------ | ------------------------ | ------------------------------------- | ------------------ |
 | Defensive formation condition | Offensive player / formation                                             | Route                    | Primary                               | Double / help      |
 | Any                           | `X(SE)`; `Z(FL)` in `131`; `T` in `221` or `230`                         | Deep In / Post           | MLB                                   | FS                 |
-| Any                           | Same outside group                                                       | Short inside             | LCB                                   | WLB                |
+| Any                           | Same outside group                                                       | Short inside             | LCB                                   | None               |
 | Any                           | Same outside group                                                       | Deep outside / vertical  | LCB                                   | FS                 |
 | Any                           | Same outside group                                                       | Flat / short outside     | LCB                                   | None               |
 | Any                           | Other `Z(FL)` or `U`                                                     | Deep In / Post           | MLB                                   | FS                 |
 | Any                           | Other `Z(FL)` or `U`                                                     | Deep outside / vertical  | RCB                                   | SS                 |
 | `43` front                    | Other `Z(FL)` or `U`                                                     | Short inside             | MLB                                   | None               |
 | Non-`43` front                | Other `Z(FL)` or `U`                                                     | Short inside             | SILB                                  | None               |
-| Regular                       | Other `Z(FL)` or `U`                                                     | Flat / short outside     | SLB                                   | None               |
-| Non-Regular                   | Other `Z(FL)` or `U`                                                     | Flat / short outside     | RCB                                   | None               |
-| Any                           | `R` in `014`, `023`, or `113`; or `V`                                    | Deep In / Post           | MLB                                   | FS                 |
+| Any                           | Other `Z(FL)` or `U`                                                     | Flat / short outside     | RCB                                   | None               |
+| Any                           | `R` in `014`, `023`, `104`, or `113`; or `V`                                | Deep In / Post           | MLB                                   | FS                 |
 | Any                           | Same `R`/`V` group                                                       | Deep outside / vertical  | NB (`R`), DB (`V`)                    | FS                 |
 | `43` front                    | Same `R`/`V` group                                                       | Short inside             | MLB                                   | None               |
 | Non-`43` front                | Same `R`/`V` group                                                       | Short inside             | WILB                                  | None               |
@@ -136,10 +160,10 @@ The front and personnel effects are the same as Man Coverage: `43` changes the R
 | Defensive formation condition        | Offensive player / formation                                                                          | Route                              | Primary                               | Double / help                       |
 | Any                                  | `X(SE)`; `Z(FL)` in `131`; `T` in `221` or `230`                                                      | Any                                | LCB                                   | None                                |
 | Any                                  | Other `Z(FL)` or `U`                                                                                  | Any                                | RCB                                   | None                                |
-| Any                                  | `R` in `014`, `023`, or `113`                                                                         | Any                                | NB                                    | None                                |
+| Any                                  | `R` in `014`, `023`, `104`, or `113`                                                                         | Any                                | NB                                    | None                                |
 | Any                                  | `S` in `005`, `014t`, `113t`, or `203`                                                                | Any                                | DB                                    | None                                |
 | Any                                  | `R` in `005`, `014t`, `113t`, or `203`                                                                | Any                                | NB                                    | None                                |
-| Any                                  | `V`                                                                                                   | Any                                | None                                  | None except deep-outside help below |
+| Any                                  | `V`                                                                                                   | Any                                | MLB (`43`), SLB (otherwise)           | None except deep-outside help below |
 | `43` front                           | `Y` in `014t`; or `T` in `023`, `122`, or `131`                                                       | Flat/short outside or short inside | MLB                                   | None                                |
 | Non-`43` front                       | Same `Y`/`T` group                                                                                    | Flat/short outside or short inside | SILB                                  | None                                |
 | Regular or Nickel                    | Same `Y`/`T` group                                                                                    | Deep routes                        | WLB (`43`), SILB (`34`)               | None                                |
@@ -154,7 +178,7 @@ The front and personnel effects are the same as Man Coverage: `43` changes the R
 | Any                                  | `FB`                                                                                                  | Any                                | SLB                                   | None                                |
 | Any                                  | Deep outside / vertical route by an outside group, `V`, selected `T`/`R` formations, or `Y` in `014t` | Deep outside / vertical            | Primary above, if one was assigned    | FS for listed groups; SS otherwise  |
 
-The final help rule applies only to `5 Deep Out`, `7 Corner`, `9 Fade`, and `D Deep Fade`; it does not include Wheel. The `V` primary remains `None` even when the deep-route rule adds a help defender.
+The final help rule applies only to `5 Deep Out`, `7 Corner`, `9 Fade`, and `D Deep Fade`; it does not include Wheel.
 
 **Formation breakdown:** the front (`43`/`34`) changes linebacker choices. Regular/Nickel/Dime changes `Y`/`T` deep-route assignments. Outside receiver and slot assignments are mostly formation-independent, apart from the selected double/help rule.
 
@@ -182,8 +206,8 @@ The code treats `X(SE)` and selected `Z(FL)`/`T` formations as the cloud-side ou
 
 The remaining slot, tight-end, RB, and FB branches are route-specific and use additional Regular/Nickel/Dime and `43`/`34` checks. Their complete direct mapping is in the `Cover3CloudAssignment.assign()` method. Two notable current behaviors:
 
-- A Weak-offense `RB` on `F Flat (0-4)` raises `NameError` because that branch refers to `def_formation` instead of `self.def_formation`.
-- RB route matches are incomplete; unsupported routes return `(None, None)`.
+- A Weak-offense `RB` on `F Flat (0-4)` gets NB against Dime personnel and WLB otherwise.
+- RB deep routes (Deep Out, Deep In, Corner, Post, Fade, Deep Fade) go to the deep zone defender on his side: FS for a Weak RB; SS (Deep In/Post) or RCB otherwise.
 
 **Formation breakdown:** cloud-side doubles and underneath assignments change with Regular/Nickel/Dime and the `43`/`34` front. Some checks require the literal phrase `Nickel Personnel` or `Dime Personnel`, while others only check `Nickel` or `Dime`.
 
@@ -195,16 +219,16 @@ Cover 3 Sky is heavily route- and formation-dependent. It returns a primary defe
 | Defensive formation condition | Offensive player / formation                                             | Route behavior                                                                                                                                                                                                                             |
 | Any                           | `X(SE)`; `Z(FL)` in `131`; `T` in `221` or `230`                         | Flats/screens/outs/comebacks: WLB in Regular, otherwise LCB. Short inside: `43`/`34` plus personnel choose MLB/WLB/WILB. Deep outside: LCB in Regular, otherwise NB. Deep In/Post: FS.                                                     |
 | Any                           | Other `Z(FL)` or `U`                                                     | Flats and short outside: SLB in Regular; otherwise RCB, with Nickel-specific SS/SLB exceptions. Short inside: mostly MLB in `43`, SILB/SLB/SS by front and personnel. Deep outside: RCB in Regular/Nickel, otherwise DB. Deep In/Post: FS. |
-| Any                           | `R` in `014`, `023`, or `113`                                            | Underneath: generally WLB/MLB/WILB by front and personnel. Deep outside: FS in Regular, NB in Nickel, DB in Dime. Deep In/Post: FS.                                                                                                        |
+| Any                           | `R` in `014`, `023`, `104`, or `113`                                            | Underneath: generally WLB/MLB/WILB by front and personnel. Deep outside: FS in Regular, NB in Nickel, DB in Dime. Deep In/Post: FS.                                                                                                        |
 | Any                           | `R` in `005`, `014t`, `113t`, or `203`; or `S`                           | Underneath: SLB/SS/MLB/SILB by route, front, and package. Deep outside: RCB in Regular/Nickel, otherwise DB. Deep In/Post: FS.                                                                                                             |
 | Any                           | `Y` in `014t`; `T` in `023`, `122`, or `131`                             | Screens/Flats and short routes: WLB/LCB/MLB/SILB/SS by front and package. Deep outs/corners: LCB in Regular, otherwise NB; deep in/post and selected vertical routes: FS.                                                                  |
 | Any                           | `Y` in `014`, `113`, `122`, `221`, `113t`, `131`, `212`, `230`, or `023` | Underneath: SS/SILB/SLB/MLB/RCB by route and package. Deep outs/corners: RCB in Regular/Nickel, otherwise DB. Deep In/Post/Fade/Deep Fade: FS; Wheel and other deep routes vary by package.                                                |
-| Any                           | Weak `RB`                                                                | Screen/Flat/Out/Comeback/Wheel: WLB or LCB by package. Dig/Slant/Curl: MLB/WLB/WILB by front and package. Other routes are not handled.                                                                                                    |
-| Any                           | Non-Weak `RB`                                                            | Short routes: SLB/SS/MLB by front and package. Wheel: SLB/RCB/SS/RCB by front and package. Other routes are not handled.                                                                                                                   |
+| Any                           | Weak `RB`                                                                | Screen/Flat/Out/Comeback/Wheel: WLB or LCB by package. Dig/Slant/Curl: MLB/WLB/WILB by front and package. Deep routes: LCB/RCB by side; FS on Deep In/Post.                                                                                 |
+| Any                           | Non-Weak `RB`                                                            | Short routes: SLB/SS/MLB by front and package. Wheel: SLB/RCB/SS/RCB by front and package. Deep routes: RCB; FS on Deep In/Post.                                                                                                            |
 | `34` front                    | `FB`                                                                     | Dime: SS; other `34`: SILB                                                                                                                                                                                                                 |
 | Non-`34` front                | `FB`                                                                     | Pro formation: MLB in Nickel, otherwise SS. Non-Pro: WLB in Nickel, otherwise MLB.                                                                                                                                                         |
 
-**Formation breakdown:** assignments in this class often test the base front first, then personnel. Conditions do not always cover every combination, especially some `34` Nickel cases. RB route branches omit several deep routes, which therefore return `(None, None)`.
+**Formation breakdown:** assignments in this class often test the base front first, then personnel. Conditions do not always cover every combination, especially some `34` Nickel cases.
 
 ## Cover 4
 
@@ -212,16 +236,16 @@ Cover 3 Sky is heavily route- and formation-dependent. It returns a primary defe
 | Defensive formation condition | Offensive player / formation                                             | Route behavior                                                                                                                                                                                                           |
 | Any                           | `X(SE)`; `Z(FL)` in `131`; `T` in `221` or `230`                         | Screen/Flat/Out/Comeback: WLB in Regular, otherwise LCB. Short inside: MLB in `43`; SILB in `34` Regular/Nickel, otherwise SLB. Deep outs/corners/fades: LCB in Regular, otherwise NB. Deep In/Post: FS.                 |
 | Any                           | Other `Z(FL)` or `U`                                                     | Underneath: SLB, MLB, or SILB by route and `43`/`34`/personnel. Deep outside: RCB in Regular/Nickel, otherwise DB. Deep In/Post: SS. Wheel: MLB in `43`; otherwise SILB in Regular/Nickel, SLB otherwise.                |
-| Any                           | `R` in `014`, `023`, or `113`                                            | Underneath: WLB/MLB/SILB/SLB by route and front. Deep outside: LCB in Regular, otherwise NB. Deep In/Post: FS.                                                                                                           |
+| Any                           | `R` in `014`, `023`, `104`, or `113`                                            | Underneath: WLB/MLB/SILB/SLB by route and front. Deep outside: LCB in Regular, otherwise NB. Deep In/Post: FS.                                                                                                           |
 | Any                           | `R` in `005`, `014t`, `113t`, or `203`; or `S`                           | Underneath: SLB/MLB/SILB by route and front. Deep outside: RCB in Regular/Nickel, otherwise DB. Deep In/Post: SS.                                                                                                        |
 | Any                           | `Y` in `014t`; `T` in `023`, `122`, or `131`                             | Underneath: WLB/LCB/MLB/SILB/SLB by route and front/package. Deep outs/corners: LCB in Regular, otherwise NB. Deep In/Post and most listed vertical routes: FS.                                                          |
 | Any                           | `Y` in `014`, `113`, `122`, `221`, `113t`, `131`, `212`, `230`, or `023` | Underneath: SLB/MLB/WLB/SILB by route and front/personnel. Deep outs/corners: RCB in Regular/Nickel, otherwise DB. Deep In/Post: FS/SS. Fade, Deep Fade, and Wheel: commonly SS, with route-specific package exceptions. |
-| Any                           | Weak `RB`                                                                | Screen/Flat/Out/Comeback/Wheel: WLB in Regular, otherwise LCB. Dig/Slant/Curl: MLB/WILB/WLB by front/personnel. Other routes are not handled.                                                                            |
-| Any                           | Non-Weak `RB`                                                            | Short routes: SLB/MLB/WLB/SILB/RCB by front and package. Wheel: SLB/RCB/MLB by front and package. Other routes are not handled.                                                                                          |
+| Any                           | Weak `RB`                                                                | Screen/Flat/Out/Comeback/Wheel: WLB in Regular, otherwise LCB. Dig/Slant/Curl: MLB/WILB/WLB by front/personnel. Deep routes: LCB; FS on Deep In/Post.                                                                     |
+| Any                           | Non-Weak `RB`                                                            | Short routes: SLB/MLB/WLB/SILB/RCB by front and package. Wheel: SLB/RCB/MLB by front and package. Deep routes: RCB; SS on Deep In/Post.                                                                                   |
 | `43` front                    | `FB`                                                                     | WLB in Nickel; otherwise MLB                                                                                                                                                                                             |
 | Non-`43` front                | `FB`                                                                     | Pro: SLB in Dime, otherwise SILB. Non-Pro: WILB in Regular, otherwise WLB.                                                                                                                                               |
 
-**Formation breakdown:** the code branches on `43` versus non-`43` in most underneath assignments. `34` checks and Regular/Nickel/Dime checks further change linebacker or defensive-back choices. The RB route cases are incomplete, so deep routes not explicitly listed in those branches return `(None, None)`.
+**Formation breakdown:** the code branches on `43` versus non-`43` in most underneath assignments. `34` checks and Regular/Nickel/Dime checks further change linebacker or defensive-back choices.
 
 ## Press 1
 
@@ -242,8 +266,8 @@ The base primary mapping is similar to Man Coverage, with different treatment fo
 | Defensive formation condition    | Offensive player / formation                                                                            | Route                             | Primary                                                     | Double / help                       |
 | Any                              | `X(SE)`; `Z(FL)` in `131`; `T` in `221` or `230`                                                        | Any                               | LCB                                                         | None                                |
 | Any                              | Other `Z(FL)` or `U`                                                                                    | Any                               | RCB                                                         | None                                |
-| Any                              | `R` in `014`, `023`, or `113`                                                                           | Any                               | NB                                                          | None                                |
-| Any                              | `V`                                                                                                     | Any                               | None                                                        | None except deep-outside help below |
+| Any                              | `R` in `014`, `023`, `104`, or `113`                                                                           | Any                               | NB                                                          | None                                |
+| Any                              | `V`                                                                                                     | Any                               | MLB (`43`), SLB (otherwise)                                 | None except deep-outside help below |
 | Any                              | `R` in `005`, `014t`, `113t`, or `203`                                                                  | Any                               | NB                                                          | None                                |
 | Any                              | `S` in `005`, `014t`, `113t`, or `203`                                                                  | Any                               | DB                                                          | None                                |
 | Any                              | `Y` in `014t`; or `T` in `023`, `122`, or `131`                                                         | Any                               | WLB in Regular/Nickel; otherwise MLB in `43`, WLB otherwise | None                                |
@@ -257,7 +281,7 @@ The base primary mapping is similar to Man Coverage, with different treatment fo
 | Any                              | `FB`                                                                                                    | Any                               | SLB                                                         | None                                |
 | Any                              | Deep outside / vertical route by the listed outside, `V`, selected `T`/`R` formations, or `Y` in `014t` | Deep Out, Corner, Fade, Deep Fade | Primary above, if assigned                                  | FS for listed groups; SS otherwise  |
 
-The deep-outside help rule does not include Wheel. `V` has no primary defender even when a help defender is assigned.
+The deep-outside help rule does not include Wheel.
 
 **Formation breakdown:** `43`/non-`43` controls RB and some TE assignments. Regular/Nickel versus other personnel changes the second `Y` group. Outside assignments otherwise do not depend on defensive package.
 

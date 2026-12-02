@@ -44,6 +44,209 @@ def test_man_coverage_unknown_position_raises():
         ManCoverageAssignment("2 Slant (5-8)", "UNKNOWN", "131", "43 Regular").assign()
 
 
-def test_cover3sky_assignment_currently_raises_name_error():
-    with pytest.raises(NameError):
-        Cover3SkyAssignment("2 Slant (5-8)", "X(SE)", "131", "43 Regular").assign()
+ALL_CLASSES = [
+    ManCoverageAssignment,
+    Tampa2CoverageAssignment,
+    Cover1Assignment,
+    Cover2Assignment,
+    Cover3CloudAssignment,
+    Cover3SkyAssignment,
+    Cover4Assignment,
+    Press1Assignment,
+    Press2Assignment,
+]
+ROUTES = [
+    "S Screen (S)", "F Flat (0-4)", "0 Dig (0-4)", "1 Out (5-8)", "2 Slant (5-8)",
+    "3 Comeback (9-12)", "4 Curl (9-12)", "5 Deep Out (13-18)", "6 Deep In (13-18)",
+    "7 Corner (19-26)", "8 Post (19-26)", "9 Fade (27-39)", "W Wheel (9-18)",
+    "D Deep Fade (40+)",
+]
+POSITIONS = ["X(SE)", "Z(FL)", "R", "S", "V", "Y", "T", "U", "RB", "FB"]
+OFF_FORMATIONS = [
+    "005 ", "014 ", "014t", "023 ", "104 ", "113 ", "113t", "122 ", "131 ",
+    "203 ", "212 ", "221 ", "230 ", "Weak 113 ", "Pro 212 ",
+]
+FRONTS = ["43 Under", "43 Over", "34 Eagle", "True 34"]
+PERSONNEL = ["Regular", "Nickel", "Dime", "Goal Line"]
+
+
+@pytest.mark.parametrize("cls", ALL_CLASSES, ids=lambda c: c.__name__)
+@pytest.mark.parametrize("front", FRONTS)
+@pytest.mark.parametrize("personnel", PERSONNEL)
+def test_assigned_defenders_are_on_the_field(cls, front, personnel):
+    def_form = f"{front}, {personnel} Personnel, Coverage"
+    on_field = CoverageAssignments.ON_FIELD[(front.replace("True ", "")[:2], personnel)]
+    for route in ROUTES:
+        for position in POSITIONS:
+            for off_form in OFF_FORMATIONS:
+                try:
+                    prim, doub = cls(route, position, off_form, def_form).assign()
+                except ValueError:
+                    continue  # Man coverage raises for receivers it does not handle
+                for defender in (prim, doub):
+                    assert defender is None or defender in on_field, (
+                        f"{cls.__name__} {route} {position} {off_form} {def_form} -> {defender}"
+                    )
+
+
+SHORT_ROUTES = CoverageAssignments.SHORT_ROUTES
+DEEP_OUTSIDE_ROUTES = CoverageAssignments.DEEP_OUTSIDE_ROUTES
+
+
+def _sweep(cls):
+    for front in FRONTS:
+        for personnel in PERSONNEL:
+            def_form = f"{front}, {personnel} Personnel, Coverage"
+            for route in ROUTES:
+                for position in POSITIONS:
+                    for off_form in OFF_FORMATIONS:
+                        prim, doub = cls(route, position, off_form, def_form).assign()
+                        yield route, position, off_form, def_form, prim, doub
+
+
+@pytest.mark.parametrize("cls", [Cover3SkyAssignment, Cover4Assignment], ids=lambda c: c.__name__)
+def test_corners_stay_deep_and_nickel_backs_stay_underneath(cls):
+    # Cover-3 Sky and Cover-4 both drop the corners into deep zones.
+    for route, position, off_form, def_form, prim, _ in _sweep(cls):
+        case = f"{route} {position} {off_form} {def_form} -> {prim}"
+        if route in SHORT_ROUTES:
+            assert prim not in ("LCB", "RCB"), case
+        if route in DEEP_OUTSIDE_ROUTES:
+            assert prim not in ("NB", "DB"), case
+
+
+def test_cloud_keeps_nickel_backs_out_of_deep_zones():
+    for route, position, off_form, def_form, prim, _ in _sweep(Cover3CloudAssignment):
+        if route in DEEP_OUTSIDE_ROUTES:
+            assert prim not in ("NB", "DB"), f"{route} {position} {off_form} {def_form} -> {prim}"
+
+
+@pytest.mark.parametrize("cls", [Cover2Assignment, Press2Assignment], ids=lambda c: c.__name__)
+def test_two_deep_coverages_assign_the_third_slot(cls):
+    for route, position, off_form, def_form, prim, _ in _sweep(cls):
+        if position == "V":
+            assert prim is not None, f"{route} {off_form} {def_form}"
+
+
+def test_tampa2_short_routes_have_no_double():
+    for route, position, off_form, def_form, prim, doub in _sweep(Tampa2CoverageAssignment):
+        if route in SHORT_ROUTES and position in ("X(SE)", "Z(FL)"):
+            assert doub is None, f"{route} {position} {off_form} {def_form} -> {doub}"
+
+
+@pytest.mark.parametrize("cls", ALL_CLASSES, ids=lambda c: c.__name__)
+def test_slot_in_104_formation_is_covered(cls):
+    for front in FRONTS:
+        for personnel in ("Regular", "Nickel", "Dime"):
+            def_form = f"{front}, {personnel} Personnel, Coverage"
+            for route in ROUTES:
+                prim, _ = cls(route, "R", "104 Personnel, I formation", def_form).assign()
+                assert prim is not None, f"{route} {def_form}"
+
+
+@pytest.mark.parametrize(
+    "cls", [Cover3CloudAssignment, Cover3SkyAssignment, Cover4Assignment], ids=lambda c: c.__name__
+)
+def test_rb_deep_routes_are_covered(cls):
+    for front in FRONTS:
+        for personnel in ("Regular", "Nickel", "Dime"):
+            def_form = f"{front}, {personnel} Personnel, Coverage"
+            for route in ROUTES:
+                for off_form in ("113 Personnel, Weak formation", "113 Personnel, Strong formation"):
+                    prim, _ = cls(route, "RB", off_form, def_form).assign()
+                    assert prim is not None, f"{route} {off_form} {def_form}"
+
+
+@pytest.mark.parametrize(
+    "cls,route,position,off_form,def_form,expected",
+    [
+        # R in 104 lines up on the left like R in 014/023/113.
+        (ManCoverageAssignment, "2 Slant (5-8)", "R", "104 Personnel, I formation", "43 Under, Nickel Personnel", ("NB", None)),
+        (Cover2Assignment, "9 Fade (27-39)", "R", "104 Personnel, I formation", "43 Under, Nickel Personnel", ("NB", "FS")),
+        # RB deep routes go to the deep zone defender on his side.
+        (Cover3SkyAssignment, "9 Fade (27-39)", "RB", "113 Personnel, Weak formation", "43 Under, Nickel Personnel", ("LCB", None)),
+        (Cover3SkyAssignment, "8 Post (19-26)", "RB", "113 Personnel, Strong formation", "43 Under, Nickel Personnel", ("FS", None)),
+        (Cover4Assignment, "6 Deep In (13-18)", "RB", "113 Personnel, Strong formation", "34 Eagle, Regular Personnel", ("SS", None)),
+        (Cover4Assignment, "7 Corner (19-26)", "RB", "113 Personnel, Weak formation", "34 Eagle, Regular Personnel", ("LCB", None)),
+        (Cover3CloudAssignment, "5 Deep Out (13-18)", "RB", "113 Personnel, Weak formation", "43 Under, Dime Personnel", ("FS", None)),
+        (Cover3CloudAssignment, "5 Deep Out (13-18)", "RB", "113 Personnel, Strong formation", "43 Under, Dime Personnel", ("RCB", None)),
+        # Sky: non-Weak RB wheel against a 3-4 outside dime.
+        (Cover3SkyAssignment, "W Wheel (9-18)", "RB", "113 Personnel, Strong formation", "34 Eagle, Nickel Personnel", ("SLB", None)),
+        # Cloud: screen to the second TE against a 3-4 nickel.
+        (Cover3CloudAssignment, "S Screen (S)", "T", "122 Personnel, I formation", "34 Eagle, Nickel Personnel", ("WLB", None)),
+    ],
+)
+def test_missing_coverages_added(cls, route, position, off_form, def_form, expected):
+    assert cls(route, position, off_form, def_form).assign() == expected
+
+
+@pytest.mark.parametrize(
+    "cls,route,position,off_form,def_form,expected",
+    [
+        # Cover-3 Sky: corners are deep, so the weak flat goes to the nickel back
+        # and the strong flat to the rotated-down SS.
+        (Cover3SkyAssignment, "F Flat (0-4)", "X(SE)", "113 ", "43 Under, Nickel Personnel", ("NB", None)),
+        (Cover3SkyAssignment, "F Flat (0-4)", "Z(FL)", "113 ", "43 Under, Dime Personnel", ("SS", None)),
+        (Cover3SkyAssignment, "9 Fade (27-39)", "X(SE)", "113 ", "43 Under, Nickel Personnel", ("LCB", None)),
+        # Cover-4: corners keep their deep quarter in every personnel group.
+        (Cover4Assignment, "7 Corner (19-26)", "Z(FL)", "113 ", "34 Eagle, Dime Personnel", ("RCB", None)),
+        (Cover4Assignment, "1 Out (5-8)", "X(SE)", "113 ", "34 Eagle, Dime Personnel", ("NB", None)),
+        # Cover-3 Cloud: the X corner is bracketed by the FS, the RCB keeps the deep right third.
+        (Cover3CloudAssignment, "9 Fade (27-39)", "X(SE)", "113 ", "43 Under, Nickel Personnel", ("LCB", "FS")),
+        (Cover3CloudAssignment, "9 Fade (27-39)", "Z(FL)", "113 ", "43 Under, Nickel Personnel", ("RCB", None)),
+        (Cover3CloudAssignment, "8 Post (19-26)", "Z(FL)", "113 ", "43 Under, Nickel Personnel", ("SS", None)),
+        (Cover3CloudAssignment, "F Flat (0-4)", "Z(FL)", "113 ", "34 Eagle, Nickel Personnel", ("SLB", None)),
+        # Cover-2 / Press-2: the third slot goes to the remaining underneath linebacker.
+        (Cover2Assignment, "2 Slant (5-8)", "V", "005 ", "43 Under, Dime Personnel", ("MLB", None)),
+        (Press2Assignment, "2 Slant (5-8)", "V", "005 ", "34 Eagle, Dime Personnel", ("SLB", None)),
+        # Tampa-2: both corners squat in the flats.
+        (Tampa2CoverageAssignment, "F Flat (0-4)", "Z(FL)", "212 ", "43 Under, Regular Personnel", ("RCB", None)),
+    ],
+)
+def test_coverage_shells(cls, route, position, off_form, def_form, expected):
+    assert cls(route, position, off_form, def_form).assign() == expected
+
+
+@pytest.mark.parametrize(
+    "cls,route,position,off_form,def_form,expected",
+    [
+        # Tampa-2 deep middle: 3-4 has no MLB, so the strong inside linebacker carries it.
+        (Tampa2CoverageAssignment, "8 Post (19-26)", "X(SE)", "113 ", "True 34, Regular Personnel", ("SILB", "FS")),
+        # 3-4 dime: SILB and WILB are both replaced; the RB goes to their replacements.
+        (ManCoverageAssignment, "F Flat (0-4)", "RB", "113 ", "34 Eagle, Dime Personnel", ("DB", None)),
+        (ManCoverageAssignment, "F Flat (0-4)", "RB", "Weak 113 ", "34 Eagle, Nickel Personnel", ("NB", None)),
+        # 4-3 nickel: the nickel back takes the SLB's spot on the fullback.
+        (Cover1Assignment, "F Flat (0-4)", "FB", "212 ", "43 Under, Nickel Personnel", ("NB", None)),
+        # 4-3 dime: the sixth DB takes the WLB's spot on the second tight end.
+        (ManCoverageAssignment, "F Flat (0-4)", "T", "023 ", "43 Over, Dime Personnel", ("DB", None)),
+        # Regular personnel has no nickel back: the 4-3 SLB covers the slot instead.
+        (ManCoverageAssignment, "F Flat (0-4)", "R", "113 ", "43 Under, Regular Personnel", ("SLB", None)),
+        # Goal line has no nickel back: the 4-3 SLB covers the slot.
+        (ManCoverageAssignment, "F Flat (0-4)", "R", "113 ", "43 Under, Goal Line Personnel, Man to Man, Buzz", ("SLB", None)),
+        # Goal line has no FS, so the FS help on a post is dropped.
+        (Cover1Assignment, "8 Post (19-26)", "X(SE)", "113 ", "43 Under, Goal Line Personnel, Cover-1", ("LCB", None)),
+        # Unrecognized personnel is left unchanged.
+        (ManCoverageAssignment, "F Flat (0-4)", "R", "113 ", "43 Under, Coverage", ("NB", None)),
+    ],
+)
+def test_off_field_defenders_are_replaced(cls, route, position, off_form, def_form, expected):
+    assert cls(route, position, off_form, def_form).assign() == expected
+
+
+def test_cover3sky_assignment_returns_without_double():
+    result = Cover3SkyAssignment(
+        "2 Slant (5-8)", "X(SE)", "131", "43 Under, Regular Personnel, Cover-3 Sky"
+    ).assign()
+    assert result == ("MLB", None)
+
+
+@pytest.mark.parametrize(
+    "def_form,expected",
+    [
+        ("43 Under, Dime Personnel, Cover-3 Cloud", "NB"),
+        ("43 Under, Regular Personnel, Cover-3 Cloud", "WLB"),
+    ],
+)
+def test_cover3cloud_weak_rb_flat_uses_defensive_formation(def_form, expected):
+    result = Cover3CloudAssignment("F Flat (0-4)", "RB", "Weak", def_form).assign()
+    assert result == (expected, None)
