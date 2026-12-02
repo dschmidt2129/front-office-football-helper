@@ -18,6 +18,15 @@ logger = logging.getLogger(__name__)
 # CSV reports are written as UTF-8 so pandas (which reads UTF-8) can read them back.
 CSV_ENCODING = 'utf-8'
 
+# Play-table assignments in which a defender covers a receiver. Any other assignment
+# (Rush Passer, Blitz Passer, Spy on QB) means he was not covering anyone, so he is never
+# credited with the defense of a pass. Explicit doubles ("Double X(SE)", ...) also count.
+PASS_COVERAGE_ASSIGNMENTS = ('Short Zone', 'Deep Zone', 'Man-to-Man', 'Bump and Run')
+
+
+def is_pass_coverage(assignment):
+    return assignment in PASS_COVERAGE_ASSIGNMENTS or assignment.startswith('Double ')
+
 class game_service:
 
     def __init__(self, path, output_widget):
@@ -780,22 +789,26 @@ class game_service:
                                 logger.warning("Error finding double team defender: %s", e)
                                 doub_def_name = ''
 
-                        if doub_coverage_type == 'Blitz Passer':
+                        # The coverage call says who should cover this receiver, but the play
+                        # table says what each defender actually did. A defender who rushed,
+                        # blitzed or spied the QB was not covering, so he gets no credit.
+                        if doub_coverage_type and not is_pass_coverage(doub_coverage_type):
                             doub_assigned = ''
                             doub_def_name = ''
                             doub_coverage_type = ''
-                    
-                        if prim_coverage_type == 'Blitz Passer':
-                                if doub_assigned != '':
-                                    prim_assigned = doub_assigned
-                                    prim_def_name = doub_def_name
-                                    prim_coverage_type = doub_coverage_type
-                                    doub_assigned = ''
-                                    doub_def_name = ''
-                                    doub_coverage_type = ''
-                                else:
-                                    prim_assigned = ''
-                                    prim_def_name = ''
+
+                        if prim_coverage_type and not is_pass_coverage(prim_coverage_type):
+                            if doub_assigned:
+                                prim_assigned = doub_assigned
+                                prim_def_name = doub_def_name
+                                prim_coverage_type = doub_coverage_type
+                                doub_assigned = ''
+                                doub_def_name = ''
+                                doub_coverage_type = ''
+                            else:
+                                prim_assigned = ''
+                                prim_def_name = ''
+                                prim_coverage_type = ''
                         result = {
                             "assigned_position": prim_assigned,
                             "defender_name": prim_def_name,

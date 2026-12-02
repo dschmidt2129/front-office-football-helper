@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from game_service import game_service
 
@@ -458,7 +459,7 @@ def test_get_pass_defenders_from_play(in_temp_cwd, monkeypatch, temp_data_root, 
     )
     defense = pd.DataFrame(
         [
-            ["LCB John Doe", "Man to Man", "90"],
+            ["LCB John Doe", "Man-to-Man", "90"],
             ["SS Jim Beam", "Double X(SE)", "85"],
         ]
     )
@@ -468,3 +469,58 @@ def test_get_pass_defenders_from_play(in_temp_cwd, monkeypatch, temp_data_root, 
 
     assert result
     assert Path("pass_def_in_game.csv").exists()
+    row = pd.read_csv("pass_def_in_game.csv").iloc[0]
+    assert row["Player Name"] == "John Doe"
+    assert row["Coverage"] == "Man-to-Man"
+
+
+@pytest.mark.parametrize("non_coverage", ["Spy on QB", "Blitz Passer", "Rush Passer"])
+def test_get_pass_defenders_skips_defender_not_in_coverage(
+    in_temp_cwd, monkeypatch, temp_data_root, output_widget, non_coverage
+):
+    service = _service(temp_data_root, output_widget)
+
+    # The Press-2 call puts the MLB on Y, but in the play he was not covering anyone.
+    monkeypatch.setattr(service, "get_coverage_assignment", lambda *_args, **_kwargs: _Assignment("MLB", "SS"))
+
+    offense = pd.DataFrame(
+        [
+            ["FORMATION", "131", ""],
+            ["TE John Smith", "Primary, W Wheel (9-18)", ""],
+        ]
+    )
+    defense = pd.DataFrame(
+        [
+            ["MLB Chris Kaiafas", non_coverage, "90"],
+            ["SS Mike Bell", "Deep Zone", "85"],
+        ]
+    )
+    play = "A B C D QB pass completed to Alpha Beta Smith for 10 yards"
+
+    service.get_pass_defenders_from_play("43 Under, Regular Personnel, Press-2", play, defense, output_widget, offense)
+
+    row = pd.read_csv("pass_def_in_game.csv", keep_default_na=False).iloc[0]
+    # The deep defender takes the credit; the non-covering MLB does not appear.
+    assert row["Player Name"] == "Mike Bell"
+    assert row["Position"] == "SS"
+    assert row["Coverage"] == "Deep Zone"
+    assert row["DC Player Name"] == ""
+    assert "Chris Kaiafas" not in Path("pass_def_in_game.csv").read_text()
+
+
+def test_get_pass_defenders_spy_with_no_double_leaves_row_blank(
+    in_temp_cwd, monkeypatch, temp_data_root, output_widget
+):
+    service = _service(temp_data_root, output_widget)
+    monkeypatch.setattr(service, "get_coverage_assignment", lambda *_args, **_kwargs: _Assignment("MLB", None))
+
+    offense = pd.DataFrame([["FORMATION", "131", ""], ["TE John Smith", "Primary, W Wheel (9-18)", ""]])
+    defense = pd.DataFrame([["MLB Chris Kaiafas", "Spy on QB", "90"]])
+    play = "A B C D QB pass completed to Alpha Beta Smith for 10 yards"
+
+    service.get_pass_defenders_from_play("43 Under, Regular Personnel, Press-2", play, defense, output_widget, offense)
+
+    row = pd.read_csv("pass_def_in_game.csv", keep_default_na=False).iloc[0]
+    assert row["Player Name"] == ""
+    assert row["Position"] == ""
+    assert row["Coverage"] == ""
