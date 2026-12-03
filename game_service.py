@@ -165,6 +165,10 @@ class game_service:
         output_text = str(play_result)
         output_widget.append(output_text)
 
+        # A play wiped out by an accepted penalty did not count, so none of its
+        # receiver, coverage or pass rush results are recorded.
+        accepted_penalty = self.is_accepted_penalty_play(play_result)
+
         if(is_offense):
             offensive_play_personnel = self.get_offensive_play_personnel(index, path)
             output_text = f"Offensive play personnel at index {index}:"
@@ -177,7 +181,10 @@ class game_service:
                 output_widget.append(output_text)
                 QApplication.processEvents() # this should allow the application to update real time
                 offensive_play_personnel = offensive_play_personnel.drop(index=0)
-                if 'pass' in play_result:
+                if accepted_penalty:
+                    output_widget.append("Skipping receiver tracking due to accepted penalty on the play.")
+                    QApplication.processEvents() # this should allow the application to update real time
+                elif 'pass' in play_result:
                     receivers_in_play = self.get_receivers_from_play(play_result, offensive_play_personnel, output_widget)
                     output_text = str(receivers_in_play)
                     output_widget.append(output_text)
@@ -214,7 +221,7 @@ class game_service:
                     'hurried' in play_result
                     ):
                     normalized_defensive_personnel = self.normalize_defensive_play_personnel(defensive_play_personnel.copy())
-                    if self.is_accepted_penalty_play(play_result):
+                    if accepted_penalty:
                         output_widget.append("Skipping pass rush success tracking due to accepted penalty on the play.")
                         QApplication.processEvents() # this should allow the application to update real time
                     else:
@@ -226,7 +233,10 @@ class game_service:
                             output_widget,
                             play_index=index
                         )
-                if ('fell incomplete' in play_result or
+                if accepted_penalty:
+                    output_widget.append("Skipping pass coverage tracking due to accepted penalty on the play.")
+                    QApplication.processEvents() # this should allow the application to update real time
+                elif ('fell incomplete' in play_result or
                     'completed' in play_result or
                     'intercepted' in play_result or
                     'was thrown incomplete' in play_result or

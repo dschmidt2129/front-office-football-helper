@@ -195,12 +195,53 @@ def test_get_player_performance_defense_branch_skips_accepted_penalty(monkeypatc
     monkeypatch.setattr(service, "get_defensive_play_personnel", lambda *_args, **_kwargs: defense_df.copy())
     monkeypatch.setattr(service, "get_offensive_play_personnel", lambda *_args, **_kwargs: pd.DataFrame([["FORMATION", "131", ""]]))
 
-    calls = {"rush": 0}
+    calls = {"rush": 0, "pass_def": 0}
     monkeypatch.setattr(service, "write_pass_rush_success_rate", lambda *_args, **_kwargs: calls.__setitem__("rush", calls["rush"] + 1))
-    monkeypatch.setattr(service, "get_pass_defenders_from_play", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(service, "get_pass_defenders_from_play", lambda *_args, **_kwargs: calls.__setitem__("pass_def", calls["pass_def"] + 1) or [])
 
     service.get_player_performance_from_play(0, "Cleveland", str(temp_data_root), output_widget)
     assert calls["rush"] == 0
+    assert calls["pass_def"] == 0
+
+
+# The wording of a holding call that wipes out a touchdown, as it appears in the game log.
+HOLDING_TD_PLAY = (
+    "1-3-CLE03 (2Q: 15:00) Ezra Schechter pass completed to RB Rico Singer for 3 yards and a "
+    "TOUCHDOWN! PENALTY: G Wesley Carey of Detroit was called for Offensive Holding. "
+)
+
+
+def test_get_player_performance_defense_branch_skips_holding_called_back(monkeypatch, temp_data_root, output_widget):
+    service = _service(temp_data_root, output_widget)
+
+    monkeypatch.setattr(service, "get_play_result", lambda *_args, **_kwargs: HOLDING_TD_PLAY)
+    monkeypatch.setattr(service.ts, "check_if_in_roster", lambda *_args, **_kwargs: False)
+    defense_df = pd.DataFrame([["FORMATION", "43 Under, Regular Personnel, Cover-1, Buzz", ""],
+                               ["MLB C.Kaiafas", "Short Zone", "+++"]])
+    monkeypatch.setattr(service, "get_defensive_play_personnel", lambda *_args, **_kwargs: defense_df.copy())
+    monkeypatch.setattr(service, "get_offensive_play_personnel", lambda *_args, **_kwargs: pd.DataFrame([["FORMATION", "122", ""]]))
+
+    calls = {"rush": 0, "pass_def": 0}
+    monkeypatch.setattr(service, "write_pass_rush_success_rate", lambda *_args, **_kwargs: calls.__setitem__("rush", calls["rush"] + 1))
+    monkeypatch.setattr(service, "get_pass_defenders_from_play", lambda *_args, **_kwargs: calls.__setitem__("pass_def", calls["pass_def"] + 1) or [])
+
+    service.get_player_performance_from_play(0, "Cleveland", str(temp_data_root), output_widget)
+    assert calls == {"rush": 0, "pass_def": 0}
+
+
+def test_get_player_performance_offense_branch_skips_holding_called_back(monkeypatch, temp_data_root, output_widget):
+    service = _service(temp_data_root, output_widget)
+
+    monkeypatch.setattr(service, "get_play_result", lambda *_args, **_kwargs: HOLDING_TD_PLAY)
+    monkeypatch.setattr(service.ts, "check_if_in_roster", lambda *_args, **_kwargs: True)
+    offense_df = pd.DataFrame([["FORMATION", "122", ""], ["RB R.Singer", "Primary, 1 Out (5-8)", ""]])
+    monkeypatch.setattr(service, "get_offensive_play_personnel", lambda *_args, **_kwargs: offense_df.copy())
+
+    calls = {"receivers": 0}
+    monkeypatch.setattr(service, "get_receivers_from_play", lambda *_args, **_kwargs: calls.__setitem__("receivers", calls["receivers"] + 1) or [])
+
+    service.get_player_performance_from_play(0, "Cleveland", str(temp_data_root), output_widget)
+    assert calls["receivers"] == 0
 
 
 def test_get_player_performance_defense_branch_includes_declined_penalty(monkeypatch, temp_data_root, output_widget):
@@ -219,12 +260,13 @@ def test_get_player_performance_defense_branch_includes_declined_penalty(monkeyp
     monkeypatch.setattr(service, "get_defensive_play_personnel", lambda *_args, **_kwargs: defense_df.copy())
     monkeypatch.setattr(service, "get_offensive_play_personnel", lambda *_args, **_kwargs: pd.DataFrame([["FORMATION", "131", ""]]))
 
-    calls = {"rush": 0}
+    calls = {"rush": 0, "pass_def": 0}
     monkeypatch.setattr(service, "write_pass_rush_success_rate", lambda *_args, **_kwargs: calls.__setitem__("rush", calls["rush"] + 1))
-    monkeypatch.setattr(service, "get_pass_defenders_from_play", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(service, "get_pass_defenders_from_play", lambda *_args, **_kwargs: calls.__setitem__("pass_def", calls["pass_def"] + 1) or [])
 
     service.get_player_performance_from_play(0, "Cleveland", str(temp_data_root), output_widget)
     assert calls["rush"] == 1
+    assert calls["pass_def"] == 1
 
 
 def test_get_player_performance_missing_play(monkeypatch, temp_data_root, output_widget):
