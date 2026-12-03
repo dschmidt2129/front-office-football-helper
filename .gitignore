@@ -3,3 +3,10 @@ __pycache__/
 dist/*
 build/*
 main.spec
+
+.claude/
+
+# graphify knowledge-graph output (graph, report, cache, cost tracker)
+graphify-out/
+
+CLAUDE.md
