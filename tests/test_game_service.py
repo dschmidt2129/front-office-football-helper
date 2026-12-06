@@ -720,3 +720,40 @@ def test_no_defender_message_when_the_rules_assign_nobody(temp_data_root, output
         "The coverage rules assign no defender to Y R.Doan (5 Flat (0-3)) "
         "against '43 Under, Regular Personnel, Cover-2'.")
     assert not any("assigned position None" in m for m in output_widget.messages)
+
+
+@pytest.mark.parametrize(
+    "play, rushers",
+    [
+        ("1-10-CLE28 (3Q: 14:31) Rodney Hoitink sacked by OLB Sherman Lucier and DE Otis Ashcraft "
+         "for a loss of 7 yards. Lucier ran right past Sedrick Boyd.", ["Sherman Lucier", "Otis Ashcraft"]),
+        ("2-3-BUF03 (3Q: 11:23) Rodney Hoitink sacked by DT Grady Gottesmann for a loss of 7 yards.",
+         ["Grady Gottesmann"]),
+        ("3-10-CLE16 (2Q: 05:02) Josh Allen pass fell incomplete, intended for WR Amir Owens. "
+         "DT A.J. Rubble hurried the quarterback into a bad throw.", ["A.J. Rubble"]),
+        ("1-10-BUF25 (2Q: 09:00) Ray Dunn pass completed to WR Joe Banks for 8 yards.", []),
+    ],
+)
+def test_get_pass_rushers_from_play(temp_data_root, output_widget, play, rushers):
+    service = _service(temp_data_root, output_widget)
+    assert service.get_pass_rushers_from_play(play) == rushers
+
+
+def test_shared_sack_credits_both_rushers(in_temp_cwd, temp_data_root, output_widget):
+    service = _service(temp_data_root, output_widget)
+    defenders = pd.DataFrame(
+        [
+            {"Position": "SLB", "Player": "S.Lucier", "Assignment": "Blitz Passer", "Rating": 70},
+            {"Position": "RDE", "Player": "O.Ashcraft", "Assignment": "Rush Passer", "Rating": 72},
+            {"Position": "LDE", "Player": "T.Adrine", "Assignment": "Rush Passer", "Rating": 75},
+            {"Position": "FS", "Player": "Safe Guy", "Assignment": "Deep Zone", "Rating": 77},
+        ]
+    )
+    service.write_pass_rush_success_rate(
+        defenders, "43 Under, Regular Personnel, Cover-2", "113 Personnel, Weak formation",
+        "1-10-CLE28 (3Q: 14:31) Rodney Hoitink sacked by OLB Sherman Lucier and DE Otis Ashcraft "
+        "for a loss of 7 yards.", output_widget, play_index=0)
+
+    written = pd.read_csv("pass_rush_success_rate.csv")
+    success = dict(zip(written["Defender Name"], written["Pass Rush Success"]))
+    assert success == {"S.Lucier": 1, "O.Ashcraft": 1, "T.Adrine": 0}

@@ -611,23 +611,25 @@ class GameService:
             defensive_play_personnel[column] = defensive_play_personnel[column].astype(str).str.strip()
         return defensive_play_personnel
 
-    def get_pass_rusher_from_play(self, play_result):
-        # Pressure defender name can appear in different sentence patterns in the game log.
+    def get_pass_rushers_from_play(self, play_result):
+        # The defenders credited with the pressure, as a list of names (empty if none).
+        # A sack can be shared: "sacked by OLB Sherman Lucier and DE Otis Ashcraft".
         name_token = r"[A-Z][A-Za-z'.\-]*"
         full_name = rf"({name_token}\s+{name_token})"
+        position = r"(?:[A-Z]{1,5}\s+)?"
         patterns = [
-            # Example: "... sacked by OLB Martin Prescott ..."
-            rf"\bsacked\s+by\s+(?:[A-Z]{{1,5}}\s+)?{full_name}\b",
+            # Example: "... sacked by OLB Martin Prescott ..." (optionally "and DE Otis Ashcraft")
+            rf"\bsacked\s+by\s+{position}{full_name}(?:\s+and\s+{position}{full_name})?\b",
             # Example: "DE Freddie Weaver hurried the quarterback ..."
-            rf"\b(?:[A-Z]{{1,5}}\s+)?{full_name}\s+hurried\b",
+            rf"\b{position}{full_name}\s+hurried\b",
             # Fallback for formats without position token.
             rf"\b{full_name}\s+(?:sacked|hurried)\b",
         ]
         for pattern in patterns:
             match = re.search(pattern, play_result)
             if match:
-                return match.group(1).strip()
-        return ''
+                return [name.strip() for name in match.groups() if name]
+        return []
 
     def defender_name_matches_pass_rusher(self, defender_name, pass_rusher_name):
         if not defender_name or not pass_rusher_name:
@@ -653,7 +655,7 @@ class GameService:
 
     def write_pass_rush_success_rate(self, defensive_play_personnel, def_formation, off_formation, play_result, output_widget, play_index=None):
         # The caller skips plays wiped out by an accepted penalty.
-        pass_rusher_name = self.get_pass_rusher_from_play(play_result)
+        pass_rusher_names = self.get_pass_rushers_from_play(play_result)
         blitz_occurred = int((defensive_play_personnel['Assignment'] == 'Blitz Passer').any())
         pass_rush_rows = []
 
@@ -662,7 +664,8 @@ class GameService:
             if assignment not in ('Rush Passer', 'Blitz Passer'):
                 continue
             defender_name = str(defender_row['Player']).strip()
-            pass_rush_success = int(self.defender_name_matches_pass_rusher(defender_name, pass_rusher_name))
+            pass_rush_success = int(any(self.defender_name_matches_pass_rusher(defender_name, rusher)
+                                        for rusher in pass_rusher_names))
             pass_rush_rows.append([
                 play_index,
                 defender_name,
