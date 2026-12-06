@@ -566,3 +566,162 @@ def test_get_pass_defenders_spy_with_no_double_leaves_row_blank(
     assert row["Player Name"] == ""
     assert row["Position"] == ""
     assert row["Coverage"] == ""
+
+
+def test_short_zone_primary_on_deep_route_hands_off_to_deep_zone_double():
+    from game_service import promote_deep_zone_on_deep_route
+
+    primary, double = promote_deep_zone_on_deep_route(
+        '7 Corner (19-26)',
+        ('NB', 'K.Berosik', 'Short Zone'),
+        ('SS', 'H.Hammond', 'Deep Zone'),
+    )
+    assert primary == ('SS', 'H.Hammond', 'Deep Zone')
+    assert double == ('', '', '')
+
+
+def test_short_zone_primary_on_wheel_hands_off_to_deep_zone_double():
+    from game_service import promote_deep_zone_on_deep_route
+
+    primary, double = promote_deep_zone_on_deep_route(
+        'W Wheel (9-18)',
+        ('NB', 'K.Berosik', 'Short Zone'),
+        ('SS', 'H.Hammond', 'Deep Zone'),
+    )
+    assert primary == ('SS', 'H.Hammond', 'Deep Zone')
+    assert double == ('', '', '')
+
+
+@pytest.mark.parametrize(
+    "route, primary, double",
+    [
+        # Short route: the short zone defender keeps the receiver.
+        ('2 Slant (5-8)', ('NB', 'A', 'Short Zone'), ('SS', 'B', 'Deep Zone')),
+        # Man coverage underneath with a deep safety over the top is a real double.
+        ('W Wheel (9-18)', ('LCB', 'A', 'Man-to-Man'), ('SS', 'B', 'Deep Zone')),
+        ('8 Post (19-26)', ('NB', 'A', 'Bump and Run'), ('FS', 'B', 'Deep Zone')),
+        # Explicit doubles from the play table stay as they are.
+        ('7 Corner (19-26)', ('NB', 'A', 'Short Zone'), ('RCB', 'B', 'Double Coverage Receiver')),
+        # No double to hand off to.
+        ('9 Fade (27-39)', ('LCB', 'A', 'Short Zone'), ('', '', '')),
+    ],
+)
+def test_deep_zone_promotion_leaves_other_pairs_alone(route, primary, double):
+    from game_service import promote_deep_zone_on_deep_route
+
+    assert promote_deep_zone_on_deep_route(route, primary, double) == (primary, double)
+
+
+def _cover3_sky_play_table():
+    # From a real play: FOF dropped the LCB into a short zone and sent the NB deep.
+    return pd.DataFrame(
+        [
+            ('SLB', 'S.Lucier', 'Short Zone'),
+            ('SILB', 'B.Bensen', 'Short Zone'),
+            ('WLB', 'C.Mohr', 'Blitz Passer'),
+            ('LCB', 'H.Reynolds', 'Short Zone'),
+            ('RCB', 'K.Berosik', 'Deep Zone'),
+            ('NB', 'G.Givens', 'Deep Zone'),
+            ('SS', 'J.Covington', 'Short Zone'),
+            ('FS', 'B.Boyer', 'Deep Zone'),
+        ],
+        columns=['Position', 'Player', 'Assignment'],
+    )
+
+
+def test_short_zone_primary_without_double_goes_to_deep_defender_on_his_side():
+    from coverage_assignments import Cover3SkyAssignment
+    from game_service import find_deep_zone_defender
+
+    coverage = Cover3SkyAssignment(
+        '5 Deep Out (13-18)', 'Y', '113t Personnel, Weak formation, Shotgun',
+        'True 34, Nickel Personnel, Cover-3 Sky')
+    assert coverage.assign() == ('LCB', None)
+
+    assert find_deep_zone_defender(
+        _cover3_sky_play_table(), coverage.deep_zone_candidates()
+    ) == ('NB', 'G.Givens', 'Deep Zone')
+
+
+def test_deep_zone_candidates_start_with_the_coverage_deep_defender():
+    from coverage_assignments import Cover3SkyAssignment, Cover4Assignment
+
+    weak_post = Cover3SkyAssignment(
+        '8 Post (19-26)', 'X(SE)', '113 Personnel, Strong formation',
+        '43 Under, Nickel Personnel, Cover-3 Sky')
+    assert weak_post.deep_zone_candidates()[0] == 'FS'
+
+    strong_fade = Cover4Assignment(
+        '9 Fade (27-39)', 'Z(FL)', '113 Personnel, Strong formation',
+        '43 Under, Nickel Personnel, Cover-4')
+    assert strong_fade.deep_zone_candidates()[:2] == ['LCB', 'SS']
+
+
+def test_find_deep_zone_defender_returns_none_when_nobody_played_deep():
+    from game_service import find_deep_zone_defender
+
+    table = _cover3_sky_play_table()
+    table['Assignment'] = 'Short Zone'
+    assert find_deep_zone_defender(table, ['LCB', 'SS', 'FS']) is None
+
+
+def test_deep_zone_primary_on_short_route_goes_to_short_defender_on_his_side():
+    from coverage_assignments import Cover3SkyAssignment
+    from game_service import find_short_zone_defender
+
+    # From a real play: the slot ran an out while the NB played a deep third.
+    table = pd.DataFrame(
+        [
+            ('SLB', 'S.Lucier', 'Short Zone'),
+            ('SILB', 'B.Bensen', 'Blitz Passer'),
+            ('WLB', 'C.Mohr', 'Short Zone'),
+            ('LCB', 'H.Reynolds', 'Short Zone'),
+            ('RCB', 'K.Berosik', 'Deep Zone'),
+            ('NB', 'G.Givens', 'Deep Zone'),
+            ('SS', 'J.Covington', 'Short Zone'),
+            ('FS', 'B.Boyer', 'Deep Zone'),
+        ],
+        columns=['Position', 'Player', 'Assignment'],
+    )
+    coverage = Cover3SkyAssignment(
+        '1 Out (5-8)', 'R', '113 Personnel, Strong formation, Pistol',
+        'True 34, Nickel Personnel, Cover-3 Sky')
+    assert coverage.assign()[0] == 'NB'
+
+    assert find_short_zone_defender(
+        table, coverage.short_zone_candidates()
+    ) == ('WLB', 'C.Mohr', 'Short Zone')
+
+
+def test_deep_zone_primary_on_short_route_hands_off_to_short_zone_double():
+    from game_service import promote_short_zone_on_short_route
+
+    primary, double = promote_short_zone_on_short_route(
+        '2 Slant (5-8)', ('FS', 'A', 'Deep Zone'), ('MLB', 'B', 'Short Zone'))
+    assert primary == ('MLB', 'B', 'Short Zone')
+    assert double == ('', '', '')
+
+
+def test_tampa2_mlb_keeps_short_routes_in_deep_zone():
+    from coverage_assignments import Tampa2CoverageAssignment
+    from game_service import promote_short_zone_on_short_route
+
+    assert 'MLB' in Tampa2CoverageAssignment.DEEP_ZONE_UNDERNEATH
+    pair = (('MLB', 'A', 'Deep Zone'), ('SLB', 'B', 'Short Zone'))
+    assert promote_short_zone_on_short_route(
+        '2 Slant (5-8)', *pair, Tampa2CoverageAssignment.DEEP_ZONE_UNDERNEATH) == pair
+
+
+@pytest.mark.parametrize(
+    "route, primary, double",
+    [
+        # Deep route: the deep zone defender keeps the receiver.
+        ('8 Post (19-26)', ('FS', 'A', 'Deep Zone'), ('MLB', 'B', 'Short Zone')),
+        # Man coverage on a short route is left alone.
+        ('2 Slant (5-8)', ('NB', 'A', 'Man-to-Man'), ('', '', '')),
+    ],
+)
+def test_short_zone_promotion_leaves_other_pairs_alone(route, primary, double):
+    from game_service import promote_short_zone_on_short_route
+
+    assert promote_short_zone_on_short_route(route, primary, double) == (primary, double)

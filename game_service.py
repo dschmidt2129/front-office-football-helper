@@ -7,7 +7,7 @@ from team_service import team_service as ts
 from settings import league_file, output_path
 from PyQt5.QtWidgets import QApplication # this should allow the application to update real time
 from coverage_assignments import (
-    ManCoverageAssignment, Tampa2CoverageAssignment, Cover1Assignment,
+    CoverageAssignments, ManCoverageAssignment, Tampa2CoverageAssignment, Cover1Assignment,
     Cover2Assignment, Cover3SkyAssignment, Cover3CloudAssignment, Cover4Assignment, 
     Press1Assignment, Press2Assignment
 )
@@ -26,6 +26,49 @@ PASS_COVERAGE_ASSIGNMENTS = ('Short Zone', 'Deep Zone', 'Man-to-Man', 'Bump and 
 
 def is_pass_coverage(assignment):
     return assignment in PASS_COVERAGE_ASSIGNMENTS or assignment.startswith('Double ')
+
+
+DEEP_ROUTES = CoverageAssignments.DEEP_INSIDE_ROUTES + CoverageAssignments.DEEP_OUTSIDE_ROUTES
+
+
+def promote_deep_zone_on_deep_route(route, primary, double):
+    # The coverage call names an underneath defender as primary and the deep safety as
+    # the double. If the play table shows the underneath defender sitting in a short zone
+    # while the receiver ran a deep route, he only passed the receiver on: the deep zone
+    # defender is the one covering him. Each argument and the result is a tuple of
+    # (position, name, coverage type); an empty double is ('', '', '').
+    if route in DEEP_ROUTES and primary[2] == 'Short Zone' and double[2] == 'Deep Zone':
+        return double, ('', '', '')
+    return primary, double
+
+
+def promote_short_zone_on_short_route(route, primary, double, deep_zone_underneath=frozenset()):
+    # The mirror case: on a short route the defender in the short zone is the one covering
+    # the receiver, not a deep zone defender over the top. Defenders in
+    # deep_zone_underneath (the Tampa-2 MLB) cover short routes by design and are kept.
+    if (route in CoverageAssignments.SHORT_ROUTES and primary[2] == 'Deep Zone'
+            and primary[0] not in deep_zone_underneath and double[2] == 'Short Zone'):
+        return double, ('', '', '')
+    return primary, double
+
+
+def find_zone_defender(defensive_play_personnel, candidates, zone):
+    # The first candidate position the play table shows in the given zone ('Deep Zone'
+    # or 'Short Zone'), as (position, name, zone), or None if none of them played it.
+    in_zone = defensive_play_personnel[defensive_play_personnel['Assignment'] == zone]
+    for position in candidates:
+        row = in_zone[in_zone['Position'] == position]
+        if not row.empty:
+            return position, str(row['Player'].iloc[0]), zone
+    return None
+
+
+def find_deep_zone_defender(defensive_play_personnel, candidates):
+    return find_zone_defender(defensive_play_personnel, candidates, 'Deep Zone')
+
+
+def find_short_zone_defender(defensive_play_personnel, candidates):
+    return find_zone_defender(defensive_play_personnel, candidates, 'Short Zone')
 
 class game_service:
 
@@ -819,6 +862,45 @@ class game_service:
                                 prim_assigned = ''
                                 prim_def_name = ''
                                 prim_coverage_type = ''
+
+                        (prim_assigned, prim_def_name, prim_coverage_type), \
+                            (doub_assigned, doub_def_name, doub_coverage_type) = \
+                            promote_deep_zone_on_deep_route(
+                                route,
+                                (prim_assigned, prim_def_name, prim_coverage_type),
+                                (doub_assigned or '', doub_def_name, doub_coverage_type),
+                            )
+
+                        # Still a short zone defender on a deep route with nobody deep over
+                        # him: the coverage named a defender FOF moved underneath on this
+                        # play. Credit whoever the play table shows in the deep zone instead.
+                        if (route in DEEP_ROUTES and prim_coverage_type == 'Short Zone'
+                                and not doub_assigned and assignment_class):
+                            deep_defender = find_deep_zone_defender(
+                                defensive_play_personnel, assignment_class.deep_zone_candidates())
+                            if deep_defender is not None:
+                                prim_assigned, prim_def_name, prim_coverage_type = deep_defender
+
+                        # The mirror case: a deep zone defender credited on a short route.
+                        # Hand the receiver to the short zone defender who had him instead.
+                        deep_zone_underneath = getattr(
+                            assignment_class, 'DEEP_ZONE_UNDERNEATH', frozenset())
+                        (prim_assigned, prim_def_name, prim_coverage_type), \
+                            (doub_assigned, doub_def_name, doub_coverage_type) = \
+                            promote_short_zone_on_short_route(
+                                route,
+                                (prim_assigned, prim_def_name, prim_coverage_type),
+                                (doub_assigned or '', doub_def_name, doub_coverage_type),
+                                deep_zone_underneath,
+                            )
+                        if (route in CoverageAssignments.SHORT_ROUTES
+                                and prim_coverage_type == 'Deep Zone'
+                                and prim_assigned not in deep_zone_underneath
+                                and not doub_assigned and assignment_class):
+                            short_defender = find_short_zone_defender(
+                                defensive_play_personnel, assignment_class.short_zone_candidates())
+                            if short_defender is not None:
+                                prim_assigned, prim_def_name, prim_coverage_type = short_defender
                         result = {
                             "assigned_position": prim_assigned,
                             "defender_name": prim_def_name,

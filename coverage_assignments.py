@@ -129,6 +129,44 @@ class CoverageAssignments:
         # coverages that need it; None means the coverage has no rule for it.
         return None
 
+    def deep_zone_candidates(self):
+        # Defenders who could have the deep zone over this receiver, most likely first.
+        # FOF sometimes moves a different back into the deep zone than the coverage
+        # names (in Cover-3 Sky it can drop the LCB underneath and send the NB deep), so
+        # the play table picks the first of these it lists in Deep Zone. The coverage's
+        # own deep defender comes first, then the deep players on the receiver's side,
+        # then the extra backs, then the far side.
+        if self.route in self.DEEP_INSIDE_ROUTES:
+            order = ['SS', 'FS'] if not self._is_weak_side() else ['FS', 'SS']
+            order += ['NB', 'DB', 'LCB', 'RCB']
+        elif self._is_weak_side():
+            order = ['RCB', 'FS', 'NB', 'DB', 'SS', 'LCB']
+        else:
+            order = ['LCB', 'SS', 'NB', 'DB', 'FS', 'RCB']
+        preferred = self.deep_zone_defender()
+        if preferred is not None:
+            order = [preferred] + [p for p in order if p != preferred]
+        return order
+
+    # Defenders FOF lists in Deep Zone who still cover short routes by design. Empty
+    # except in Tampa-2, where the MLB runs through the short middle on his way deep.
+    DEEP_ZONE_UNDERNEATH: ClassVar[frozenset[str]] = frozenset()
+
+    def short_zone_candidates(self):
+        # Defenders who could have the short zone this receiver ran into, most likely
+        # first: the flat defenders on his side for routes to the sideline, the hook
+        # linebackers on his side for routes inside, then the rest of the underneath
+        # players, then the far side. The play table picks the first one it lists in
+        # Short Zone.
+        weak = self._is_weak_side()
+        if self.route in self.SHORT_INSIDE_ROUTES:
+            if weak:
+                return ['WLB', 'WILB', 'MLB', 'NB', 'SILB', 'SLB', 'DB', 'SS', 'RCB', 'LCB', 'FS']
+            return ['SLB', 'SILB', 'MLB', 'DB', 'SS', 'WILB', 'WLB', 'NB', 'LCB', 'RCB', 'FS']
+        if weak:
+            return ['RCB', 'NB', 'WLB', 'WILB', 'MLB', 'SILB', 'SLB', 'DB', 'SS', 'LCB', 'FS']
+        return ['LCB', 'SS', 'DB', 'SLB', 'SILB', 'MLB', 'WILB', 'WLB', 'NB', 'RCB', 'FS']
+
     def resolve_on_field(self, position):
         # Swap a defender who is not on the field for the player who replaced him.
         # Returns None when nobody replaced him (the FS in goal line).
@@ -200,6 +238,8 @@ class ManCoverageAssignment(CoverageAssignments):
 
 class Tampa2CoverageAssignment(CoverageAssignments):
     # sub class of coverage assignments for Tampa 2 coverage
+    DEEP_ZONE_UNDERNEATH: ClassVar[frozenset[str]] = frozenset({'MLB'})
+
     def assign(self):
         prim_assigned = None
         doub_assigned = None
