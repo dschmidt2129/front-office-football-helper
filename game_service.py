@@ -72,7 +72,7 @@ def find_short_zone_defender(defensive_play_personnel, candidates):
 
 class game_service:
 
-    def __init__(self, path, output_widget):
+    def __init__(self, path):
         # initializing player_service and team_service
         self.ps = ps(path)
         self.ts = ts(path)
@@ -99,7 +99,7 @@ class game_service:
         if self.cleaned_game_log is not None:
             return self.cleaned_game_log  # Return cached cleaned game log if it exists
 
-        game_result = self.get_game_result(path, output_widget)
+        game_result = self.get_game_result(path)
         game_result = game_result[0]
         keep_indices = []
         for play_counter in range(len(game_result)):
@@ -139,7 +139,7 @@ class game_service:
         self.cleaned_game_log = cleaned_game_result  # Cache the cleaned game log
         return cleaned_game_result
     
-    def get_game_result(self, path, output_widget):
+    def get_game_result(self, path):
         return self._load_all_tables(path)
     
     def get_offensive_play_personnel(self, index, path):
@@ -202,7 +202,6 @@ class game_service:
             return None
             
         player_name = self.get_player_name_from_play(play_result)
-        output_text = f"Player name extracted from play result: {player_name}"
 
         is_offense = self.ts.check_if_in_roster(player_name, team_name, path)
         output_text = str(play_result)
@@ -674,11 +673,7 @@ class game_service:
         )
 
     def write_pass_rush_success_rate(self, defensive_play_personnel, def_formation, off_formation, play_result, output_widget, play_index=None):
-        if self.is_accepted_penalty_play(play_result):
-            output_widget.append(f"Pass rush success data not written for play {play_index}: accepted penalty.")
-            QApplication.processEvents() # this should allow the application to update real time
-            return
-
+        # The caller skips plays wiped out by an accepted penalty.
         pass_rusher_name = self.get_pass_rusher_from_play(play_result)
         blitz_occurred = int((defensive_play_personnel['Assignment'] == 'Blitz Passer').any())
         pass_rush_rows = []
@@ -715,7 +710,6 @@ class game_service:
                 writer.writerows(pass_rush_rows)
                 output_widget.append(f"Pass rush success data for this play appended to '{csv_file}'.")
                 QApplication.processEvents() # this should allow the application to update real time
-            self.write_defensive_pivot_summary(csv_file, output_widget)
         except Exception as e:
             output_widget.append(f"Error writing to CSV file '{csv_file}': {e}")
             QApplication.processEvents() # this should allow the application to update real time
@@ -807,7 +801,6 @@ class game_service:
                     if not explicit_double_row.empty:
                         doub_assigned = str(explicit_double_row['Position'].iloc[0])
                         doub_def_name = str(explicit_double_row['Player'].iloc[0])
-                        # doub_coverage_type = str(explicit_double_row['Assignment'].iloc[0])
                         doub_coverage_type = 'Double Coverage Receiver' # changing to double coverage receiver due to not caring if it is x or y or slot, just that it is a double team on the receiver
                         explicit_double_found = True
                         output_widget.append(

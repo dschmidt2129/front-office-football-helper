@@ -2,11 +2,10 @@ from game_service import game_service as gs
 from PyQt5.QtWidgets import QApplication
 
 class front_office_football_service:
-    def __init__(self, path, output_widget):
-        self.gs = gs(path, output_widget)
+    def __init__(self, path):
+        self.gs = gs(path)
 
-    def iterate_through_gamelog(self, path, combo_box, team_index, team_city, output_widget):
-        # write the game log to a csv file
+    def iterate_through_gamelog(self, path, team_city, output_widget):
         # get the game log
         play_results = self.gs.get_clean_game_result(path, output_widget)
         play_counter = 0
@@ -33,6 +32,6 @@ class front_office_football_service:
                 QApplication.processEvents() # this should allow the application to update real time
                 play_counter += 1  # Skip the problematic play and continue
         self.gs.finalize_receiver_outputs(output_widget)
+        self.gs.finalize_defensive_outputs(output_widget)
         output_text = "Finished processing all plays."
         output_widget.append(output_text)
-        return

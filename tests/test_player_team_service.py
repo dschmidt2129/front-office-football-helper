@@ -52,14 +52,6 @@ def test_player_service_get_player_id_variants(temp_data_root):
     assert service.get_player_id("John Doe") == "1"
 
 
-def test_player_service_get_player_team_id(temp_data_root):
-    _write_roster_csvs(temp_data_root)
-    service = player_service(str(temp_data_root))
-
-    assert service.get_player_team_id("1") == "30"
-    assert service.get_player_team_id("999") is None
-
-
 def test_team_service_loaders_and_id_lookup(temp_data_root):
     _write_roster_csvs(temp_data_root)
     service = team_service(str(temp_data_root))

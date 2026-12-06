@@ -74,9 +74,7 @@ class Home(QWidget):
         ]
         self.select_team.addItems(teams)
         self.label = QLabel("Please select the team to be processed:")
-        self.folder_path_edit = QLineEdit()
-        self.path_display = QLabel("")
-        
+
         self.master = QHBoxLayout()
         
         col1 = QVBoxLayout()
@@ -125,7 +123,6 @@ class Home(QWidget):
             self.output_box.update()
             return
         logger.info("Processing game files...")
-        team_combo_index = self.select_team.currentIndex()
         team_combo_text = self.select_team.currentText()
 
         # Disable both buttons for the whole run: processing calls processEvents(),
@@ -134,8 +131,8 @@ class Home(QWidget):
         self.clear_log.setEnabled(False)
         try:
             from front_office_football_service import front_office_football_service
-            fof_service = front_office_football_service(path, self.output_box)
-            fof_service.iterate_through_gamelog(path, self.select_team, team_combo_index, team_combo_text, self.output_box)
+            fof_service = front_office_football_service(path)
+            fof_service.iterate_through_gamelog(path, team_combo_text, self.output_box)
             logger.info("Game files processed.")
         finally:
             self.process_game.setEnabled(True)
@@ -145,11 +142,7 @@ class Home(QWidget):
         """Clears the output box."""
         logger.info("Clearing log...")
         self.output_box.clear()
-    
-    def print_selected_path(self):
-        path = self.folder_selector.get_selected_path()
-        print(f"Path from selector: {path}")
-    
+
 # Main Run
 if __name__ == "__main__":
     # Show progress messages in the console window, as the prints used to.

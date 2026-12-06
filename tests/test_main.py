@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import main
 
 
@@ -14,16 +12,11 @@ def test_folder_selector_default_and_browse(monkeypatch, tmp_path):
     assert selector.path_display.text() == picked
 
 
-def test_home_clear_log_and_print_selected_path(monkeypatch, capsys):
+def test_home_clear_log():
     home = main.Home()
     home.output_box.append("hello")
     home.clear_log_click()
     assert home.output_box.messages == []
-
-    monkeypatch.setattr(home.folder_selector, "get_selected_path", lambda: "C:/fake")
-    home.print_selected_path()
-    out = capsys.readouterr().out
-    assert "C:/fake" in out
 
 
 def test_process_game_click_invalid_and_valid(monkeypatch, tmp_path):

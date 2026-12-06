@@ -1,4 +1,3 @@
-import os
 import sys
 import types
 from pathlib import Path
@@ -107,12 +106,6 @@ class _ComboBox(_Widget):
 
     def addItems(self, items):
         self._items.extend(items)
-
-    def currentIndex(self):
-        return self._index
-
-    def setCurrentIndex(self, index):
-        self._index = index
 
     def currentText(self):
         if not self._items:

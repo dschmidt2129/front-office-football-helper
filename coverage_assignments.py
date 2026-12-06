@@ -195,7 +195,6 @@ class ManCoverageAssignment(CoverageAssignments):
     # sub class of coverage assignments for man to man coverage
     def assign(self):
         prim_assigned = None
-        doub_assigned = None
         if self._is_weak_side_outside():
             prim_assigned = 'RCB'
         elif self._is_strong_side_outside():
@@ -557,13 +556,9 @@ class Cover3CloudAssignment(CoverageAssignments):
                 case 'S Screen (S)':
                     if ('Regular' in self.def_formation):
                         doub_assigned = 'WLB'
-                    # else:
-                    #     doub_assigned = 'RCB' # RCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
                 case 'F Flat (0-4)':
                     if ('Regular' in self.def_formation):
                         doub_assigned = 'WLB'
-                    # else:
-                    #     doub_assigned = 'RCB' # RCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
                 case '0 Dig (0-4)':
                     if ('43' in self.def_formation):
                         if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
@@ -578,8 +573,6 @@ class Cover3CloudAssignment(CoverageAssignments):
                 case '1 Out (5-8)':
                     if ('Regular' in self.def_formation):
                         doub_assigned = 'WLB'
-                    else:
-                        doub_assigned = None # was RCB but RCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
                 case '2 Slant (5-8)':
                     if ('43' in self.def_formation):
                         if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
@@ -593,9 +586,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                             doub_assigned = 'WILB'
                 case '3 Comeback (9-12)':
                     if ('Regular' in self.def_formation):
-                        doub_assigned = 'WLB'                                    
-                    else:
-                        doub_assigned = None # was RCB but RCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
+                        doub_assigned = 'WLB'
                 case '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
@@ -607,35 +598,11 @@ class Cover3CloudAssignment(CoverageAssignments):
                             doub_assigned = 'WLB'                                        
                         else:
                             doub_assigned = 'WILB'
-                case '5 Deep Out (13-18)':
-                    if ('Regular' in self.def_formation):
-                        doub_assigned = None # was RCB but RCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
-                    else:
-                        doub_assigned = 'NB'
                 case '6 Deep In (13-18)':
                     doub_assigned = 'FS'
-                case '7 Corner (19-26)':
-                    if ('Regular' in self.def_formation):
-                        doub_assigned = None # was RCB but RCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
-                    else:
-                        doub_assigned = 'NB'
                 case '8 Post (19-26)':
                     doub_assigned = 'FS'
-                case '9 Fade (27-39)':
-                    if ('Regular' in self.def_formation):
-                        doub_assigned = None # was RCB but RCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
-                    else:
-                        doub_assigned = 'NB'
-                case 'W Wheel (9-18)':
-                    if ('Regular' in self.def_formation):
-                        doub_assigned = None # was RCB but RCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
-                    else:
-                        doub_assigned = 'NB'
-                case 'D Deep Fade (40+)':
-                    if ('Regular' in self.def_formation):
-                        doub_assigned = None # was RCB but RCB is primary in this coverage so not sure if this should be none or if there is a better assignment here
-                    else:
-                        doub_assigned = 'NB'
+                # Deep outside routes need no case: apply_shell() gives the RCB the FS over the top.
         elif self._is_strong_side_outside():
             match self.route:
                 case 'S Screen (S)':
@@ -649,11 +616,6 @@ class Cover3CloudAssignment(CoverageAssignments):
                     else:
                         prim_assigned = 'LCB'
                 case '0 Dig (0-4)':
-                    if ('Regular' in self.def_formation):
-                        if ('43' in self.def_formation):
-                            prim_assigned = 'MLB'
-                        elif ('34' in self.def_formation):
-                            prim_assigned = 'SILB'
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'                                    
                     elif ('34' in self.def_formation):
@@ -1141,11 +1103,6 @@ class Cover3CloudAssignment(CoverageAssignments):
                                 prim_assigned = 'SILB'
                             elif ('Regular' in self.def_formation):
                                 prim_assigned = 'WILB'
-                    case 'W Wheel (9-18)':
-                        if ('Dime' in self.def_formation):
-                            prim_assigned = 'WLB'
-                        else:
-                            prim_assigned = 'NB'
             else:
                 match self.route:
                     case 'S Screen (S)':
@@ -1195,11 +1152,6 @@ class Cover3CloudAssignment(CoverageAssignments):
                                 prim_assigned = 'SLB'
                             elif ('Regular' in self.def_formation):
                                 prim_assigned = 'SILB'
-                    case 'W Wheel (9-18)':
-                        if ('Regular' in self.def_formation):
-                            prim_assigned = 'SLB'
-                        else:
-                            prim_assigned = 'LCB'
         elif self.off_position == 'FB':
             if ('43' in self.def_formation):
                 prim_assigned = 'MLB'
@@ -1885,11 +1837,6 @@ class Cover3SkyAssignment(CoverageAssignments):
                                 prim_assigned = 'WILB'
                             else:
                                 prim_assigned = 'WLB'
-                    case 'W Wheel (9-18)':
-                        if ('Regular' in self.def_formation):
-                            prim_assigned = 'WLB'
-                        else:
-                            prim_assigned = 'RCB'
             else:
                 match self.route:
                     case 'S Screen (S)':
@@ -1975,16 +1922,6 @@ class Cover3SkyAssignment(CoverageAssignments):
                                 prim_assigned = 'SLB'
                             else:
                                 prim_assigned = 'SS'
-                    case 'W Wheel (9-18)':
-                        if ('43' in self.def_formation):
-                            if ('Regular' in self.def_formation):
-                                prim_assigned = 'SLB'
-                            elif ('Nickel' in self.def_formation):
-                                prim_assigned = 'SS'
-                            else:
-                                prim_assigned = 'LCB'
-                        elif ('34' in self.def_formation and 'Dime' in self.def_formation):
-                            prim_assigned = 'LCB'
         elif self.off_position == 'FB':
             # todo: check to see if more route based logic is needed here
             if ('34' in self.def_formation):
@@ -2587,11 +2524,6 @@ class Cover4Assignment(CoverageAssignments):
                                 prim_assigned = 'WILB'
                             else:
                                 prim_assigned = 'WLB'
-                    case 'W Wheel (9-18)':
-                        if ('Regular' in self.def_formation):
-                            prim_assigned = 'WLB'
-                        else:
-                            prim_assigned = 'RCB'
             else:
                 match self.route:
                     case 'S Screen (S)':
@@ -2677,19 +2609,6 @@ class Cover4Assignment(CoverageAssignments):
                                 prim_assigned = 'SLB'
                             else:
                                 prim_assigned = 'SILB'
-                    case 'W Wheel (9-18)':
-                        if ('43' in self.def_formation):
-                            if ('Regular' in self.def_formation):
-                                prim_assigned = 'SLB'
-                            elif ('Nickel' in self.def_formation):
-                                prim_assigned = 'MLB'
-                            else:
-                                prim_assigned = 'LCB'
-                        else:
-                            if ('Dime' in self.def_formation):
-                                prim_assigned = 'LCB'
-                            else:
-                                prim_assigned = 'SLB'
         elif self.off_position == 'FB':
             # todo: may need route based coverage rather than formation
             if ('43' in self.def_formation):

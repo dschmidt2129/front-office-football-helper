@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 
 import pandas as pd
@@ -17,7 +16,7 @@ class _Assignment:
 
 
 def _service(temp_data_root, output_widget):
-    return game_service(str(temp_data_root), output_widget)
+    return game_service(str(temp_data_root))
 
 
 def test_read_game_log_returns_box_log_path(temp_data_root, output_widget):
@@ -38,7 +37,7 @@ def test_game_log_html_is_parsed_once(monkeypatch, temp_data_root, output_widget
 
     monkeypatch.setattr("game_service.pd.read_html", fake_read_html)
     service = _service(temp_data_root, output_widget)
-    service.get_game_result(str(temp_data_root), output_widget)
+    service.get_game_result(str(temp_data_root))
     service._load_all_tables(str(temp_data_root))
 
     assert calls["count"] == 1
@@ -96,7 +95,7 @@ def test_get_game_result_delegates_to_read_html(monkeypatch, temp_data_root, out
 
     monkeypatch.setattr("game_service.pd.read_html", fake_read_html)
     service = _service(temp_data_root, output_widget)
-    result = service.get_game_result(str(temp_data_root), output_widget)
+    result = service.get_game_result(str(temp_data_root))
 
     assert called["ok"] is True
     assert isinstance(result, list)
@@ -341,52 +340,14 @@ def test_write_pass_rush_success_rate(in_temp_cwd, temp_data_root, output_widget
     )
     service.write_pass_rush_success_rate(defenders, "Man to Man", "131", "QB sacked", output_widget)
     assert Path("pass_rush_success_rate.csv").exists()
-    assert Path("defensive_pass_rush_pivot_summary.csv").exists()
+    # The summary is built once, after all plays, not on every play.
+    assert not Path("defensive_pass_rush_pivot_summary.csv").exists()
     written = pd.read_csv("pass_rush_success_rate.csv")
     assert "Offensive Formation" in written.columns
     assert str(written.iloc[0]["Offensive Formation"]) == "131"
 
-
-def test_write_pass_rush_success_rate_skips_accepted_penalty(in_temp_cwd, temp_data_root, output_widget):
-    service = _service(temp_data_root, output_widget)
-
-    defenders = pd.DataFrame(
-        [
-            {"Position": "LCB", "Player": "John Doe", "Assignment": "Rush Passer", "Rating": 80},
-            {"Position": "SS", "Player": "Jim Beam", "Assignment": "Blitz Passer", "Rating": 79},
-        ]
-    )
-    service.write_pass_rush_success_rate(
-        defenders,
-        "Man to Man",
-        "131",
-        "QB pass completed to Alpha Beta Smith, PENALTY on defense",
-        output_widget,
-        play_index=5,
-    )
-
-    assert not Path("pass_rush_success_rate.csv").exists()
-
-
-def test_write_pass_rush_success_rate_includes_declined_penalty(in_temp_cwd, temp_data_root, output_widget):
-    service = _service(temp_data_root, output_widget)
-
-    defenders = pd.DataFrame(
-        [
-            {"Position": "LCB", "Player": "John Doe", "Assignment": "Rush Passer", "Rating": 80},
-            {"Position": "SS", "Player": "Jim Beam", "Assignment": "Blitz Passer", "Rating": 79},
-        ]
-    )
-    service.write_pass_rush_success_rate(
-        defenders,
-        "Man to Man",
-        "131",
-        "QB pass completed to Alpha Beta Smith, PENALTY declined",
-        output_widget,
-        play_index=5,
-    )
-
-    assert Path("pass_rush_success_rate.csv").exists()
+    service.finalize_defensive_outputs(output_widget)
+    assert Path("defensive_pass_rush_pivot_summary.csv").exists()
 
 
 def test_write_defensive_pivot_summary_missing_and_empty(in_temp_cwd, temp_data_root, output_widget):

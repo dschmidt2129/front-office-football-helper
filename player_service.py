@@ -24,9 +24,9 @@ class player_service:
             self._player_record = pd.read_csv(league_data_file(path, "player_record.csv"), dtype=str)
         return self._player_record
 
-    def get_player_id(self, player_name, path=None, team_id=None, team_name=None):
+    def get_player_id(self, player_name, path=None, team_id=None):
         """
-        Return a matching Player_ID. If team_id (or team_name) supplied,
+        Return a matching Player_ID. If team_id is supplied,
         narrow candidates to that team. Returns None when no match.
         """
         if path is None:
@@ -46,20 +46,5 @@ class player_service:
             else:
                 return None
 
-        # caller may pass team_name but resolving that to id is team_service's job;
-        # if team_name provided, caller (team_service) should pass team_id instead.
-
         # fall back to first candidate
-        if isinstance(candidates.Player_ID, pd.Series):
-            return candidates.Player_ID.iloc[0]
-        return candidates.Player_ID
-
-    def get_player_team_id(self, player_id, path=None):
-        if path is None:
-            path = self.path
-        record = self._load_player_record(path)
-        matches = record[record.Player_ID == str(player_id)]
-        if matches.empty:
-            return None
-        # If multiple records, return the first Team_ID found
-        return matches.Team.iloc[0]
+        return candidates.Player_ID.iloc[0]
