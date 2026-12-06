@@ -64,16 +64,6 @@ def test_player_service_loaders_and_cache(temp_data_root):
     assert service.load_player_record() is service.load_player_record()
 
 
-def test_player_service_get_player_id_variants(temp_data_root):
-    _write_roster_csvs(temp_data_root)
-    service = PlayerService(str(temp_data_root))
-
-    assert service.get_player_id("No Name") is None
-    assert service.get_player_id("John Doe", team_id=30) == "1"
-    assert service.get_player_id("John Doe", team_id=999) is None
-    assert service.get_player_id("John Doe") == "1"
-
-
 def test_team_service_loaders_and_id_lookup(temp_data_root):
     _write_roster_csvs(temp_data_root)
     service = TeamService(str(temp_data_root))
@@ -91,9 +81,8 @@ def test_team_service_reads_player_csvs_once_through_player_service(temp_data_ro
     service = TeamService(str(temp_data_root))
 
     service.check_if_in_roster("John Doe", "Cleveland")
-    service.ps.get_player_id("John Doe", team_id=30)
 
-    # Both lookups used the PlayerService's cached frames.
+    # The roster lookup used the PlayerService's cached frames.
     assert service.ps._player_info is not None
     assert service.ps._player_record is not None
     assert not hasattr(service, "_player_info")

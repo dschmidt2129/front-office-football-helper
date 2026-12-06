@@ -686,3 +686,37 @@ def test_short_zone_promotion_leaves_other_pairs_alone(route, primary, double):
     from game_service import promote_short_zone_on_short_route
 
     assert promote_short_zone_on_short_route(route, primary, double) == (primary, double)
+
+
+def _defense_table():
+    return pd.DataFrame([["LCB", "K.Ward", "Man-to-Man", "70"]],
+                        columns=["Position", "Player", "Assignment", "Rating"])
+
+
+def test_no_defender_message_for_an_unknown_coverage_call(temp_data_root, output_widget):
+    from game_service import Receiver
+
+    service = _service(temp_data_root, output_widget)
+    receiver = Receiver("X(SE)", "J.Banks", "Primary", "2 Slant (5-8)", "X(SE)")
+    primary, _double = service._credit_coverage(None, receiver, _defense_table(),
+                                                "Goal Line, Mystery", output_widget)
+
+    assert primary == (None, "", "")
+    assert output_widget.messages[-1] == (
+        "No coverage rules for the call 'Goal Line, Mystery', so no defender is credited "
+        "for X(SE) J.Banks (2 Slant (5-8)).")
+
+
+def test_no_defender_message_when_the_rules_assign_nobody(temp_data_root, output_widget):
+    from game_service import Receiver
+
+    service = _service(temp_data_root, output_widget)
+    receiver = Receiver("TE", "R.Doan", "Outlet", "5 Flat (0-3)", "Y")
+    primary, _double = service._credit_coverage(_Assignment(None, None), receiver, _defense_table(),
+                                                "43 Under, Regular Personnel, Cover-2", output_widget)
+
+    assert primary == (None, "", "")
+    assert output_widget.messages[-1] == (
+        "The coverage rules assign no defender to Y R.Doan (5 Flat (0-3)) "
+        "against '43 Under, Regular Personnel, Cover-2'.")
+    assert not any("assigned position None" in m for m in output_widget.messages)

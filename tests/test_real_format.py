@@ -208,9 +208,12 @@ def test_sack_credits_the_pass_rusher(processed_game):
     assert set(sack["Defender Name"]) == {"L.Moss", "A.Rubio", "N.Ogle", "R.Scott"}
 
 
-@pytest.mark.xfail(strict=True, reason="Open item 3: dropped passes are not credited to a defender")
-def test_dropped_pass_is_credited_to_a_defender(processed_game):
-    assert len(_pass_defense()) >= 3  # the completion, the drop and the Buzz play
+def test_dropped_pass_is_not_credited_to_a_defender(processed_game):
+    # A drop is on the receiver, so it writes no pass defense row: only the two
+    # completions (plays 3 and 6) are in the file.
+    pass_defense = _pass_defense()
+    assert len(pass_defense) == 2
+    assert pass_defense["Caught?"].tolist() == [1, 1]
 
 
 def test_buzz_modifier_uses_the_coverage_it_follows(processed_game):

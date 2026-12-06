@@ -98,14 +98,11 @@ class TeamService:
 
     def check_if_in_roster(self, player_name, team_name):
         """
-        Return True only if player_name appears on the given team's roster.
-        Uses PlayerService.get_player_id with a resolved team_id to disambiguate duplicates.
+        Return True only if player_name appears on the given team's roster. The lookup is
+        keyed by team, so players who share a name on other teams do not match.
         """
         team_id = self.get_team_id(team_name)
         if team_id is None:
             return False
         self._build_roster_lookup()
-        if (str(team_id), self._normalize_player_name(player_name)) in self._roster_name_index:
-            return True
-        # Fallback for any unexpected edge cases not covered by the cache key shape.
-        return self.ps.get_player_id(player_name, team_id=team_id) is not None
+        return (str(team_id), self._normalize_player_name(player_name)) in self._roster_name_index

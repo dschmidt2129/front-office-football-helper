@@ -698,7 +698,7 @@ class GameService:
         # Recorded as a double team on the receiver, whichever receiver it is.
         return str(row['Position'].iloc[0]), str(row['Player'].iloc[0]), 'Double Coverage Receiver'
 
-    def _credit_coverage(self, coverage, receiver, defense, output_widget):
+    def _credit_coverage(self, coverage, receiver, defense, formation, output_widget):
         """The (position, name, coverage type) of the primary defender and the double on
         this receiver. The coverage call says who should cover him; the play table says
         what each defender actually did, and that decides who gets the credit."""
@@ -713,7 +713,13 @@ class GameService:
                 f"Explicit double coverage found: {double[2]} by {double[0]} {double[1]}")
 
         if prim_position is None:
-            output_widget.append(f"No primary defender found for assigned position {prim_position}")
+            target = f"{receiver.coverage_position} {receiver.name} ({receiver.route})"
+            if coverage is None:
+                output_widget.append(f"No coverage rules for the call '{formation}', so no defender "
+                                     f"is credited for {target}.")
+            else:
+                output_widget.append(f"The coverage rules assign no defender to {target} "
+                                     f"against '{formation}'.")
             return (None, '', ''), double
 
         primary = self._defender_at(defense, prim_position)
@@ -764,7 +770,7 @@ class GameService:
             return []
 
         coverage = self.get_coverage_assignment(receiver.route, receiver.coverage_position, off_formation, formation)
-        primary, double = self._credit_coverage(coverage, receiver, defense, output_widget)
+        primary, double = self._credit_coverage(coverage, receiver, defense, formation, output_widget)
 
         pass_defenders = []
         if primary[0] is not None:
