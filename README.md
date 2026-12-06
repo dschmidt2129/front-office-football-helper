@@ -17,7 +17,7 @@ This application automates the analysis of FOF8 game simulations by:
 - Parses HTML-formatted game logs from FOF8 installations
 - Cleans and filters unwanted plays (penalties, kickoffs, punts, etc.)
 - Caches game data for efficient repeated access
-- Supports real-time UI updates during processing
+- Processes on a background thread and streams progress to the window, which stays responsive
 
 ### 2. **Play Analysis**
 - Extracts player names and actions from play descriptions
@@ -43,11 +43,14 @@ Coverage logic accounts for:
 - Defensive formation types (Regular, Nickel, Dime, 4-3, 3-4)
 - Double-team assignments
 
+FOF8 can add a modifier after the coverage call, as in `43 Under, Regular Personnel, Cover-1, Buzz`. The coverage named before the modifier (here Cover-1) decides the assignments.
+
 ### 4. **Data Integration**
 Leverages FOF8 league data files:
 - **player_information.csv** - Player roster and biographical data
 - **player_record.csv** - Player team assignments and history
 - **team_information.csv** - Team identification and metadata
+- **standings.csv** - Each team's division, used to tell apart the two New York teams and the two Los Angeles teams
 - **lastboxlog.html** - Complete game play-by-play records
 
 ## Application Architecture
@@ -71,9 +74,9 @@ Manages player lookups and roster verification:
 
 #### **TeamService** (`team_service.py`)
 Handles team-related queries:
-- Maps team names to team IDs
+- Maps team names to team IDs. `team_information.csv` gives only the city, so "New York (Giants)" and "New York (Jets)" (and the two Los Angeles teams) are told apart by conference: the Giants and Rams play in the NC, the Jets and Chargers in the AC, and `standings.csv` says which conference each team id is in
 - Verifies player roster membership
-- Integrates player and team data
+- Shares its `PlayerService`, so the player CSVs are read once
 
 #### **FrontOfficeFootballService** (`front_office_football_service.py`)
 High-level orchestration service:
@@ -104,6 +107,11 @@ Defensive coverage assignment engine:
 - Clear Game Log button
 - Real-time output logging text box
 - Integrated folder selector component
+
+#### **ProcessingWorker** (`main.py`)
+- Runs the processing on a background thread, so the window stays responsive
+- Sends each progress message to the output box as a Qt signal
+- Closing the window mid-run stops processing after the current play and waits for it to finish
 
 ## Supported Features
 
@@ -140,7 +148,7 @@ Comprehensive position tracking:
 ### CSV Report: `receivers_in_game.csv`
 Generated file containing receiver-level statistics:
 - Player Name
-- Position (X, Y, Z, R, S, U, V, T)
+- Position, as the play table lists it (X(SE), Z(FL), SLOT, TE, RB, FB)
 - Route Priority (Primary, Secondary, Outlet)
 - Route Type
 - Targeted? (Boolean)
@@ -190,13 +198,49 @@ Generated summary file containing three pivot-style defensive efficiency tables:
 - Grouped by Defender Name
 - Columns: Total Pass Rush Successes, Number of Pass Plays Rushing, Pass Rush Success Rate
 
+### CSV Report: `pass_def_in_game.csv`
+Generated file with one row per pass the selected team defended (completions, incompletions, interceptions and passes blocked at the line; dropped passes are not included):
+- Player Name and Position - the primary defender credited with the coverage (empty if no defender could be credited)
+- Receiver - the targeted receiver's position code in the coverage rules (X(SE), Z(FL), R/S/V for the 1st/2nd/3rd slot, Y/T/U for the 1st/2nd/3rd tight end, RB, FB)
+- Route
+- Coverage - what the play table shows the primary defender doing (for example `Short Zone`, `Deep Zone`, `Man-to-Man`)
+- Formation - the full defensive call
+- Caught? (1 or 0), Yards, YAC
+- DC Position, DC Player Name, DC Coverage - the double coverage defender, if any
+
+The coverage call says who should cover the receiver; the play table says what each defender actually did, and that decides who is credited. A defender who rushed, blitzed or spied the quarterback is never credited. See [COVERAGE_ASSIGNMENTS.md](COVERAGE_ASSIGNMENTS.md) for the rules.
+
+### CSV Report: `pass_def_pivot_summary.csv`
+Generated summary file containing two pass defense tables:
+
+1. Pivot Table - Pass Defense Per Defender
+- Grouped by the credited primary defender
+- Columns: Targets, Completions Allowed, Yards Allowed, Completion Rate Allowed, Yards Per Target
+
+2. Pivot Table - Pass Defense Per Coverage
+- Grouped by the coverage call (for example `Cover-2` or `Cover-1, Buzz`)
+- Same columns
+
+### Report files across runs
+The per-play CSVs (`receivers_in_game.csv`, `pass_rush_success_rate.csv`, `pass_def_in_game.csv`) are appended to on every run and the summaries are rebuilt from everything in them. Processing the same game twice counts it twice; delete the CSVs to start fresh.
+
 ## Installation & Setup
 
 ### Requirements
-- Python 3.x
-- PyQt5
-- pandas
+- Python 3.10 or later
 - Front Office Football 8 installation
+- The packages in `requirements.txt` (PyQt5, pandas, lxml)
+
+```bash
+pip install -r requirements.txt
+```
+
+To run the tests, also install the development packages:
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
 
 ### Configuration
 Update the league identifier in service files if needed:
@@ -222,20 +266,20 @@ Update the league identifier in service files if needed:
 7. Review `receivers_pivot_summary.csv` for receiver efficiency pivot tables
 8. Review `pass_rush_success_rate.csv` for defender-level pass-rush attempts
 9. Review `defensive_pass_rush_pivot_summary.csv` for defensive pass-rush success-rate pivot tables
+10. Review `pass_def_in_game.csv` and `pass_def_pivot_summary.csv` for pass coverage results
 
 ## Technical Implementation Details
 
 ### Error Handling
-- Graceful handling of IndexError exceptions
-- Generic exception catching for unexpected errors
-- Detailed error logging to UI output widget
-- Play skipping without interrupting batch processing
+- A play that fails to parse is reported in the output log as `Error at play N: <error>` and skipped; the rest of the game is still processed
+- A pass outcome the parser does not recognise is reported and not recorded
+- A failure outside the play loop is reported as `Processing failed: <error>`, and the buttons are re-enabled
 
 ### Performance Optimizations
 - Single-pass HTML table parsing and caching
 - DataFrame caching for player/team lookups
-- Avoided redundant file I/O operations
-- Real-time UI updates via `QApplication.processEvents()`
+- Summary files are built once, after the last play
+- Real-time UI updates: processing runs on a background thread (`ProcessingWorker`) and sends each message to the window as a Qt signal, so the processing modules do not depend on Qt
 
 ### Data Filtering
 Automatically removes non-standard plays:
@@ -256,10 +300,16 @@ front-office-football-helper/
 ├── team_service.py                   # Team queries and roster verification
 ├── front_office_football_service.py  # High-level orchestration
 ├── coverage_assignments.py           # Defensive coverage scheme logic
+├── settings.py                       # League id and report location
+├── requirements.txt                  # Runtime packages
+├── requirements-dev.txt              # Test and build packages
+├── tests/                            # pytest suite
 ├── receivers_in_game.csv             # Generated report (output)
 ├── receivers_pivot_summary.csv       # Generated report (output)
 ├── pass_rush_success_rate.csv        # Generated report (output)
 ├── defensive_pass_rush_pivot_summary.csv # Generated report (output)
+├── pass_def_in_game.csv              # Generated report (output)
+├── pass_def_pivot_summary.csv        # Generated report (output)
 └── build/                            # Build output directory
 ```
 
@@ -277,7 +327,7 @@ front-office-football-helper/
 
 - Faulthandler is enabled for debugging assistance
 - All service classes implement data caching for performance
-- UI updates are throttled to prevent freezing during batch operations
+- Processing runs on a background thread, so the window never freezes during a run
 - Coverage logic accounts for 10+ formation variations per scheme
 - Team roster validation prevents cross-team player name conflicts
 

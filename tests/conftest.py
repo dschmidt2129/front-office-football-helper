@@ -149,12 +149,46 @@ class _QApplication:
     def __init__(self, *_args, **_kwargs):
         return None
 
-    @staticmethod
-    def processEvents():
-        return None
-
     def exec_(self):
         return 0
+
+
+class _pyqtSignal:
+    """Class-level signal declaration; each instance gets its own _Signal."""
+
+    def __init__(self, *_types):
+        self._name = None
+
+    def __set_name__(self, _owner, name):
+        self._name = "_signal_" + name
+
+    def __get__(self, obj, _objtype=None):
+        if obj is None:
+            return self
+        return obj.__dict__.setdefault(self._name, _Signal())
+
+
+class _QObject:
+    def __init__(self, parent=None):
+        self._parent = parent
+
+    def moveToThread(self, _thread):
+        return None
+
+
+class _QThread(_QObject):
+    """Runs the thread's work synchronously on start(), so tests stay deterministic."""
+
+    started = _pyqtSignal()
+
+    def start(self):
+        self.started.emit()
+
+    def quit(self):
+        return None
+
+    def wait(self):
+        return True
 
 
 def _install_fake_pyqt5():
@@ -172,9 +206,11 @@ def _install_fake_pyqt5():
         QSpacerItem=_QSpacerItem,
         QSizePolicy=_QSizePolicy,
     )
-    pyqt5 = types.SimpleNamespace(QtWidgets=qtwidgets)
+    qtcore = types.SimpleNamespace(QObject=_QObject, QThread=_QThread, pyqtSignal=_pyqtSignal)
+    pyqt5 = types.SimpleNamespace(QtWidgets=qtwidgets, QtCore=qtcore)
     sys.modules.setdefault("PyQt5", pyqt5)
     sys.modules.setdefault("PyQt5.QtWidgets", qtwidgets)
+    sys.modules.setdefault("PyQt5.QtCore", qtcore)
 
 
 _install_fake_pyqt5()

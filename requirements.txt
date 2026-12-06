@@ -1,0 +1,6 @@
+# Runtime packages. Python 3.10 or later is required (the code uses match statements).
+# Lower bounds are the versions the app was tested with.
+PyQt5>=5.15
+pandas>=3.0
+# pandas.read_html needs an HTML parser to read lastboxlog.html.
+lxml>=6.0

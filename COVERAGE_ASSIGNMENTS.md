@@ -33,6 +33,8 @@ The swap also runs the other way: in Regular personnel an NB assignment goes to 
 
 Before the on-field substitution, Cover-3 Sky, Cover-3 Cloud and Cover-4 apply a rule (`apply_shell()`) that keeps each defender in the part of the field the coverage gives him. Short routes are Screen, Flat, Out, Comeback, Dig, Slant and Curl. Deep outside routes are Deep Out, Corner, Fade, Deep Fade and Wheel. The wheel is counted as deep (see the comment on `DEEP_OUTSIDE_ROUTES`); in zone coverage it is really a hand-off from the flat defender to the deep defender, so this may need adjusting.
 
+Where `apply_shell()` always picks the defender itself, the route rule in `assign()` sets `prim_assigned = SHELL_DECIDES` instead of naming a defender, so a rule that has no effect does not look like one that does. `finalize()` raises if `SHELL_DECIDES` is ever left unresolved.
+
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Coverage      | Rule                                                                                                                                                                                                                                                        |
 | Cover-3 Sky   | The FS and both corners are deep. A corner on a short route is replaced by the NB (RCB, weak side) or SS (LCB, strong side). Any other defender on a deep outside route is replaced by the corner on that side.                                                    |

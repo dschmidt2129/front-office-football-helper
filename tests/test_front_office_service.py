@@ -1,4 +1,4 @@
-from front_office_football_service import front_office_football_service
+from front_office_football_service import FrontOfficeFootballService
 
 
 class DummyGameService:
@@ -24,14 +24,28 @@ class DummyGameService:
 
 
 def test_iterate_through_gamelog_handles_success_and_exceptions(monkeypatch, output_widget):
-    monkeypatch.setattr("front_office_football_service.gs", DummyGameService)
+    monkeypatch.setattr("front_office_football_service.GameService", DummyGameService)
 
-    service = front_office_football_service("path")
-    service.iterate_through_gamelog("path", "Cleveland", output_widget)
+    service = FrontOfficeFootballService("path")
+    service.iterate_through_gamelog("Cleveland", output_widget)
 
     assert "Processing play 0" in output_widget.messages
-    assert any(msg.startswith("IndexError:") for msg in output_widget.messages)
-    assert any(msg.startswith("Unexpected error:") for msg in output_widget.messages)
+    assert "Error at play 1: IndexError: bad play" in output_widget.messages
+    assert "Error at play 2: RuntimeError: unexpected" in output_widget.messages
+    assert "Processing play 2" in output_widget.messages
     assert output_widget.messages[-1] == "Finished processing all plays."
+    assert service.gs.finalized == 1
+    assert service.gs.defense_finalized == 1
+
+
+def test_iterate_through_gamelog_stops_when_asked(monkeypatch, output_widget):
+    monkeypatch.setattr("front_office_football_service.GameService", DummyGameService)
+
+    service = FrontOfficeFootballService("path")
+    service.iterate_through_gamelog("Cleveland", output_widget, should_stop=lambda: len(service.gs.calls) >= 1)
+
+    assert service.gs.calls == [0]
+    assert "Stopped before play 1." in output_widget.messages
+    # The summaries are still written for the plays that were processed.
     assert service.gs.finalized == 1
     assert service.gs.defense_finalized == 1

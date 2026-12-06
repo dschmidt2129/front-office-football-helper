@@ -1,22 +1,31 @@
-import pandas as pd
 import csv
 import logging
 import os
-from player_service import player_service as ps
-from team_service import team_service as ts
+import re
+from collections import namedtuple
+
+import pandas as pd
+
+from team_service import TeamService
 from settings import league_file, output_path
-from PyQt5.QtWidgets import QApplication # this should allow the application to update real time
 from coverage_assignments import (
     CoverageAssignments, ManCoverageAssignment, Tampa2CoverageAssignment, Cover1Assignment,
-    Cover2Assignment, Cover3SkyAssignment, Cover3CloudAssignment, Cover4Assignment, 
+    Cover2Assignment, Cover3SkyAssignment, Cover3CloudAssignment, Cover4Assignment,
     Press1Assignment, Press2Assignment
 )
-import re
 
 logger = logging.getLogger(__name__)
 
 # CSV reports are written as UTF-8 so pandas (which reads UTF-8) can read them back.
 CSV_ENCODING = 'utf-8'
+
+RECEIVER_HEADER = ['Player Name', 'Position', 'Route Priority', 'Route', 'Targeted?', 'Caught?',
+                   'Yards', 'YAC', 'Passer']
+PASS_RUSH_HEADER = ['Play Index', 'Defender Name', 'Defender Position', 'Defense Coverage',
+                    'Formation/Coverage', 'Offensive Formation', 'Blitz', 'Blitz Occurred',
+                    'Pass Rush Success']
+PASS_DEF_HEADER = ['Player Name', 'Position', 'Receiver', 'Route', 'Coverage', 'Formation',
+                   'Caught?', 'Yards', 'YAC', 'DC Position', 'DC Player Name', 'DC Coverage']
 
 # Play-table assignments in which a defender covers a receiver. Any other assignment
 # (Rush Passer, Blitz Passer, Spy on QB) means he was not covering anyone, so he is never
@@ -28,7 +37,64 @@ def is_pass_coverage(assignment):
     return assignment in PASS_COVERAGE_ASSIGNMENTS or assignment.startswith('Double ')
 
 
+# How FOF8 words each pass outcome, the word position of the intended receiver's last
+# name in that sentence, and whether a period follows the name. Checked in this order.
+#   "3-10-BUF39 (1Q: 09:31) Erik Styles pass fell incomplete, intended for TE Reuben Doan."
+#    0          1    2      3    4      5    6    7           8        9   10 11     12
+PASS_OUTCOMES = (
+    ('fell incomplete', 12, True),
+    ('was thrown incomplete', 13, True),
+    ('completed', 10, False),
+    ('was blocked', 15, True),
+    ('was dropped by', 11, True),
+    ('intercepted', 11, False),
+)
+
+# Words that mark a dropback, for pass rush tracking.
+PASS_RUSH_PHRASES = (
+    'pass', 'fell incomplete', 'completed', 'intercepted', 'was thrown incomplete',
+    'was blocked at the line', 'sacked', 'hurried',
+)
+
+# Pass outcomes credited to a defender in coverage. 'was dropped by' is not in this
+# list, so dropped passes are not credited to a defender.
+COVERAGE_PHRASES = (
+    'fell incomplete', 'completed', 'intercepted', 'was thrown incomplete',
+    'was blocked at the line',
+)
+
+COMPLETION_YARDS = re.compile(r'\bcompleted to\b.*?\bfor (-?\d+|no gain)\b')
+YARDS_AFTER_CATCH = re.compile(r'(-?\d+) yards? after the catch')
+
+
+def strip_penalty(play_result):
+    # The penalty text after a play shifts nothing before it, so parse only up to it.
+    penalty_at = play_result.find("PENALTY")
+    return play_result[:penalty_at] if penalty_at != -1 else play_result
+
+
+def parse_intended_receiver(play_result):
+    # The intended receiver's last name, or None for a pass outcome this does not know.
+    words = play_result.split(' ')
+    for phrase, position, trailing_period in PASS_OUTCOMES:
+        if phrase in play_result:
+            name = words[position]
+            return name[:-1] if trailing_period else name
+    return None
+
+
+def parse_completion(play_result):
+    # (receiving yards, yards after the catch) for a completed pass. "for no gain" is 0.
+    yards = COMPLETION_YARDS.search(play_result)
+    if yards is None:
+        raise ValueError(f"No completion yardage in: {play_result}")
+    rec_yards = 0 if yards.group(1) == 'no gain' else int(yards.group(1))
+    after_catch = YARDS_AFTER_CATCH.search(play_result)
+    return rec_yards, int(after_catch.group(1)) if after_catch else 0
+
+
 DEEP_ROUTES = CoverageAssignments.DEEP_INSIDE_ROUTES + CoverageAssignments.DEEP_OUTSIDE_ROUTES
+NO_DEFENDER = ('', '', '')
 
 
 def promote_deep_zone_on_deep_route(route, primary, double):
@@ -38,7 +104,7 @@ def promote_deep_zone_on_deep_route(route, primary, double):
     # defender is the one covering him. Each argument and the result is a tuple of
     # (position, name, coverage type); an empty double is ('', '', '').
     if route in DEEP_ROUTES and primary[2] == 'Short Zone' and double[2] == 'Deep Zone':
-        return double, ('', '', '')
+        return double, NO_DEFENDER
     return primary, double
 
 
@@ -48,7 +114,7 @@ def promote_short_zone_on_short_route(route, primary, double, deep_zone_undernea
     # deep_zone_underneath (the Tampa-2 MLB) cover short routes by design and are kept.
     if (route in CoverageAssignments.SHORT_ROUTES and primary[2] == 'Deep Zone'
             and primary[0] not in deep_zone_underneath and double[2] == 'Short Zone'):
-        return double, ('', '', '')
+        return double, NO_DEFENDER
     return primary, double
 
 
@@ -70,37 +136,105 @@ def find_deep_zone_defender(defensive_play_personnel, candidates):
 def find_short_zone_defender(defensive_play_personnel, candidates):
     return find_zone_defender(defensive_play_personnel, candidates, 'Short Zone')
 
-class game_service:
+
+# A receiver running a route: the play table's position (X(SE), SLOT, TE, ...), the name
+# as the table writes it (J.Banks), the route priority and route, and the position code
+# the coverage rules use (the 1st, 2nd and 3rd SLOT are R, S and V; the TEs Y, T and U).
+Receiver = namedtuple('Receiver', 'position name priority route coverage_position')
+
+RECEIVER_ROLES = ('Primary', 'Secondary', 'Outlet')
+NUMBERED_POSITIONS = {'SLOT': ('R', 'S', 'V'), 'TE': ('Y', 'T', 'U')}
+
+
+def receivers_in_play(offensive_rows):
+    # The receivers running a route, in play-table order. offensive_rows is the offense
+    # part of the play table without its formation row.
+    seen = {position: 0 for position in NUMBERED_POSITIONS}
+    receivers = []
+    for i in range(len(offensive_rows)):
+        role_and_route = str(offensive_rows.iloc[i, 1])
+        if not any(role in role_and_route for role in RECEIVER_ROLES):
+            continue
+        position, name = str(offensive_rows.iloc[i, 0]).split(' ', 1)
+        priority, route = role_and_route.split(',')[:2]
+        coverage_position = position
+        if position in NUMBERED_POSITIONS:
+            codes = NUMBERED_POSITIONS[position]
+            if seen[position] < len(codes):
+                coverage_position = codes[seen[position]]
+            seen[position] += 1
+        receivers.append(Receiver(position, name, priority, route.lstrip(), coverage_position))
+    return receivers
+
+
+def coverage_call(def_formation):
+    # The coverage part of a defensive call: "43 Under, Regular Personnel, Cover-1, Buzz"
+    # gives "Cover-1, Buzz".
+    parts = [part.strip() for part in str(def_formation).split(',')]
+    for i, part in enumerate(parts):
+        if part.endswith('Personnel'):
+            return ', '.join(parts[i + 1:]) or str(def_formation)
+    return str(def_formation)
+
+
+def ratio_column(table, numerator, denominator, digits):
+    return table.apply(
+        lambda row: round(row[numerator] / row[denominator], digits) if row[denominator] > 0 else 0,
+        axis=1
+    )
+
+
+def success_rate_table(df, index, value, labels):
+    # Sum and count of a 0/1 column per index value, and their ratio.
+    # labels: (index label, total label, count label, rate label)
+    table = pd.pivot_table(df, index=[index], values=[value], aggfunc=['sum', 'count'],
+                           fill_value=0).reset_index()
+    table.columns = list(labels[:3])
+    table[labels[3]] = ratio_column(table, labels[1], labels[2], 3)
+    return table
+
+
+def write_tables(csv_file, tables):
+    # Several titled tables in one CSV file, separated by a blank line.
+    with open(csv_file, 'w', newline='', encoding=CSV_ENCODING) as csvfile:
+        for i, (title, table) in enumerate(tables):
+            if i:
+                csvfile.write('\n')
+            csvfile.write(title + '\n')
+            table.to_csv(csvfile, index=False, header=True)
+
+
+class GameService:
+
+    NORMALIZED_DEFENSE_COLUMNS = ('Position', 'Player', 'Assignment', 'Rating')
 
     def __init__(self, path):
-        # initializing player_service and team_service
-        self.ps = ps(path)
-        self.ts = ts(path)
+        self.path = path
+        self.ts = TeamService(path)
         self.cleaned_game_log = None      # cached cleaned log
         self._all_tables = None           # cached tables from the html file
         self.receivers_csv_file = output_path('receivers_in_game.csv')
         self.pass_rush_csv_file = output_path('pass_rush_success_rate.csv')
+        self.pass_def_csv_file = output_path('pass_def_in_game.csv')
 
-    def _load_all_tables(self, path):
+    def _load_all_tables(self):
         """read_html only once per invocation of the service."""
         if self._all_tables is None:
-            fname = self.read_game_log(path)
             # Binary mode lets pandas take the encoding from the HTML itself.
-            with open(fname, 'rb') as f:
+            with open(self.game_log_path(), 'rb') as f:
                 self._all_tables = pd.read_html(f, keep_default_na=False)
         return self._all_tables
 
-    def read_game_log(self, path):
-        # returns the path of the last game's box log in the FOF8 folder
-        return league_file(path, 'lastboxlog.html')
+    def game_log_path(self):
+        # The last game's box log in the FOF8 folder.
+        return league_file(self.path, 'lastboxlog.html')
 
-    def get_clean_game_result(self, path, output_widget): 
+    def get_clean_game_result(self, output_widget):
         # Create a new play data set instead of continuously iterating through the game log
         if self.cleaned_game_log is not None:
             return self.cleaned_game_log  # Return cached cleaned game log if it exists
 
-        game_result = self.get_game_result(path)
-        game_result = game_result[0]
+        game_result = self.get_game_result()[0]
         keep_indices = []
         for play_counter in range(len(game_result)):
             play_result = str(game_result.iat[play_counter, 0])
@@ -129,31 +263,29 @@ class game_service:
             )
 
             if remove_play:
-                output_text = 'removing unwanted play : {}'.format(play)
-                output_widget.append(output_text)
-                QApplication.processEvents() # this should allow the application to update real time
+                output_widget.append(f'removing unwanted play : {play}')
             else:
                 keep_indices.append(play_counter)
 
         cleaned_game_result = game_result.iloc[keep_indices].reset_index(drop=True)
         self.cleaned_game_log = cleaned_game_result  # Cache the cleaned game log
         return cleaned_game_result
-    
-    def get_game_result(self, path):
-        return self._load_all_tables(path)
-    
-    def get_offensive_play_personnel(self, index, path):
+
+    def get_game_result(self):
+        return self._load_all_tables()
+
+    def get_offensive_play_personnel(self, index):
         # Returns the offensive play personnel from the indexed play result from the game logs
-        tables = self._load_all_tables(path)
+        tables = self._load_all_tables()
         try:
             return tables[index + 1].iloc[:, 0:3].copy()
         except IndexError:
             logger.warning("No offensive play personnel found for index %s", index + 1)
             return None
-    
-    def get_defensive_play_personnel(self, index, path):
+
+    def get_defensive_play_personnel(self, index):
         # Returns the defensive play personnel from the indexed play result from the game logs
-        tables = self._load_all_tables(path)
+        tables = self._load_all_tables()
         try:
             return tables[index + 1].iloc[:, 3:6].copy()
         except IndexError:
@@ -161,8 +293,8 @@ class game_service:
             return None
 
     def get_player_name_from_play(self, play):
-        # look for “Firstname Lastname pass” / “Firstname Lastname ran” / …
-        m = re.search(r'([A-Z][a-z]+ [A-Z][a-z]+) (?:pass|run|sacked|scrambled|kneels)', play)
+        # look for "Firstname Lastname pass" / "Firstname Lastname ran" / ...
+        m = re.search(r'([A-Z][a-z]+ [A-Z][a-z]+) (?:pass|ran|run|sacked|scrambled|kneels)', play)
         if m:
             return m.group(1)
         # fallback to the old split-based approach
@@ -171,15 +303,14 @@ class game_service:
             return parts[3] + ' ' + parts[4]
         return ''
 
-    def get_play_result(self,index, path, output_widget):
-        # returns the play result from the game logs
-        # Retrieve the play result from the cached cleaned game log
+    def get_play_result(self, index, output_widget):
+        # returns the play result from the cached cleaned game log
         if self.cleaned_game_log is None:
-            self.get_clean_game_result(path, output_widget)  # Ensure the cleaned game log is initialized
+            self.get_clean_game_result(output_widget)
         try:
-            play_result = self.cleaned_game_log.loc[index,0]
+            play_result = self.cleaned_game_log.loc[index, 0]
             play_result = play_result.split('OFFENSE')[0] # taking only the play result from the converted panda substring
-            if('Play-Action' in play_result):
+            if 'Play-Action' in play_result:
                 play_result = play_result.replace('Play-Action. ', '')
             return play_result
         except KeyError:
@@ -192,206 +323,106 @@ class game_service:
             return False
         return 'declined' not in play_text.lower()
 
-    def get_player_performance_from_play(self, index, team_name, path, output_widget):
+    def get_player_performance_from_play(self, index, team_name, output_widget):
         # gets the player's performance and actions from the play +, -, etc...
-        play_result = self.get_play_result(index, path, output_widget) 
+        play_result = self.get_play_result(index, output_widget)
         if play_result is None:
-            output_text = f"Skipping play at index {index} due to missing play result."
-            output_widget.append(output_text)
-            QApplication.processEvents() # this should allow the application to update real time
+            output_widget.append(f"Skipping play at index {index} due to missing play result.")
             return None
-            
-        player_name = self.get_player_name_from_play(play_result)
 
-        is_offense = self.ts.check_if_in_roster(player_name, team_name, path)
-        output_text = str(play_result)
-        output_widget.append(output_text)
+        player_name = self.get_player_name_from_play(play_result)
+        is_offense = self.ts.check_if_in_roster(player_name, team_name)
+        output_widget.append(str(play_result))
 
         # A play wiped out by an accepted penalty did not count, so none of its
         # receiver, coverage or pass rush results are recorded.
         accepted_penalty = self.is_accepted_penalty_play(play_result)
 
-        if(is_offense):
-            offensive_play_personnel = self.get_offensive_play_personnel(index, path)
-            output_text = f"Offensive play personnel at index {index}:"
-            output_widget.append(output_text)
-            QApplication.processEvents() # this should allow the application to update real time
-            if offensive_play_personnel is not None and offensive_play_personnel.shape[0] > 0:
-                formation = offensive_play_personnel.iloc[0,1]
-                formation = str(formation)
-                output_text = 'Formation : ' + formation
-                output_widget.append(output_text)
-                QApplication.processEvents() # this should allow the application to update real time
-                offensive_play_personnel = offensive_play_personnel.drop(index=0)
-                if accepted_penalty:
-                    output_widget.append("Skipping receiver tracking due to accepted penalty on the play.")
-                    QApplication.processEvents() # this should allow the application to update real time
-                elif 'pass' in play_result:
-                    receivers_in_play = self.get_receivers_from_play(play_result, offensive_play_personnel, output_widget)
-                    output_text = str(receivers_in_play)
-                    output_widget.append(output_text)
-                    QApplication.processEvents() # this should allow the application to update real time
-                return offensive_play_personnel
-            else:
-                output_text = f"No offensive play personnel found at index {index}"
-                output_widget.append(output_text)
-                QApplication.processEvents() # this should allow the application to update real time
-                return None
-        else:          
-            defensive_play_personnel = self.get_defensive_play_personnel(index, path)
-            offensive_play_personnel = self.get_offensive_play_personnel(index, path)
-            offensive_formation = ''
-            if offensive_play_personnel is not None and offensive_play_personnel.shape[0] > 0:
-                offensive_formation = str(offensive_play_personnel.iloc[0, 1]).strip()
-            output_text = f"Defensive play personnel at index {index}:"
-            output_widget.append(output_text)
-            QApplication.processEvents() # this should allow the application to update real time
-            if defensive_play_personnel is not None and defensive_play_personnel.shape[0] > 0:
-                formation = defensive_play_personnel.iloc[0,1]
-                formation = str(formation)
-                output_text = 'Formation : ' + formation
-                output_widget.append(output_text)
-                QApplication.processEvents() # this should allow the application to update real time
-                defensive_play_personnel = defensive_play_personnel.drop(index=0)
-                if ('pass' in play_result or
-                    'fell incomplete' in play_result or
-                    'completed' in play_result or
-                    'intercepted' in play_result or
-                    'was thrown incomplete' in play_result or
-                    'was blocked at the line' in play_result or
-                    'sacked' in play_result or
-                    'hurried' in play_result
-                    ):
-                    normalized_defensive_personnel = self.normalize_defensive_play_personnel(defensive_play_personnel.copy())
-                    if accepted_penalty:
-                        output_widget.append("Skipping pass rush success tracking due to accepted penalty on the play.")
-                        QApplication.processEvents() # this should allow the application to update real time
-                    else:
-                        self.write_pass_rush_success_rate(
-                            normalized_defensive_personnel,
-                            formation,
-                            offensive_formation,
-                            play_result,
-                            output_widget,
-                            play_index=index
-                        )
-                if accepted_penalty:
-                    output_widget.append("Skipping pass coverage tracking due to accepted penalty on the play.")
-                    QApplication.processEvents() # this should allow the application to update real time
-                elif ('fell incomplete' in play_result or
-                    'completed' in play_result or
-                    'intercepted' in play_result or
-                    'was thrown incomplete' in play_result or
-                    'was blocked at the line' in play_result
-                    ):
-                    pass_defenders_in_play = self.get_pass_defenders_from_play(formation, play_result, defensive_play_personnel, output_widget, offensive_play_personnel)
-                    output_text = str(pass_defenders_in_play)
-                    output_widget.append(output_text)
-                    QApplication.processEvents() # this should allow the application to update real time
-                    # todo: update for pass rush defenders here
-                return defensive_play_personnel
-            else:
-                output_text = f"No defensive play personnel found at index {index}"
-                output_widget.append(output_text)
-                QApplication.processEvents() # this should allow the application to update real time
-                return None
-   
-    def get_receivers_from_play(self, play_result, offensive_play_personnel, output_widget):
-        receivers = []
-        PENALTY_find = play_result.find("PENALTY")
-        if(PENALTY_find != -1):
-            play_result = play_result[:PENALTY_find]
-        play_result_arr = play_result.split(' ')
-        passer = play_result_arr[4]
-        if 'fell incomplete' in play_result:
-            caught = 0
-            rec_yards = 0
-            intended_receiver_last_name = (play_result_arr[12])
-            intended_receiver_last_name = intended_receiver_last_name[:-1]
-            yards_after_catch = 0
-        elif 'was thrown incomplete' in play_result:
-            caught = 0
-            rec_yards = 0
-            intended_receiver_last_name = (play_result_arr[13])
-            intended_receiver_last_name = intended_receiver_last_name[:-1]
-            yards_after_catch = 0
-        elif 'completed' in play_result:
-            intended_receiver_last_name = (play_result_arr[10])
-        elif 'was blocked' in play_result:
-            caught = 0
-            rec_yards = 0
-            yards_after_catch = 0
-            intended_receiver_last_name = (play_result_arr[15])
-            intended_receiver_last_name = intended_receiver_last_name[:-1]
-        elif 'was dropped by' in play_result:
-            caught = 0
-            rec_yards = 0
-            yards_after_catch = 0
-            intended_receiver_last_name = (play_result_arr[11])
-            intended_receiver_last_name = intended_receiver_last_name[:-1]
-        elif 'intercepted' in play_result:
-            caught = 0
-            rec_yards = 0
-            yards_after_catch = 0
-            intended_receiver_last_name = (play_result_arr[11])
-        for i in range(len(offensive_play_personnel)):
-            if ('Primary' in str(offensive_play_personnel.iloc[i, 1]) or
-                'Secondary' in str(offensive_play_personnel.iloc[i, 1]) or
-                'Outlet' in str(offensive_play_personnel.iloc[i, 1])
-            ):
-                receiver_name_and_position = str(offensive_play_personnel.iloc[i, 0])
-                position_and_name = receiver_name_and_position.split(' ', 1)
-                receiver_name = position_and_name[1]
-                position = position_and_name[0]
-                priority_plus_route = str(offensive_play_personnel.iloc[i, 1])
-                priority_plus_route_arr = priority_plus_route.split(',')
-                priority = priority_plus_route_arr[0]
-                route = priority_plus_route_arr[1]
-                route = route.lstrip()
-                if receiver_name.endswith(intended_receiver_last_name):
-                    targeted = 1
-                    if 'completed' in play_result:
-                        caught = 1
-                        rec_yards = int(play_result_arr[12])
-                        yards_after_catch = 0
-                        if 'after the catch' in play_result:
-                            words = play_result.split()
-                            index_after = words.index("after")
-                            yards_after_catch = int(words[index_after - 2])
-                else:
-                    targeted = 0
-                    caught = 0
-                    rec_yards = 0
-                    yards_after_catch = 0
-                new_rec_row = []
-                new_rec_row.append(receiver_name)
-                new_rec_row.append(position)
-                new_rec_row.append(priority)
-                new_rec_row.append(route)
-                new_rec_row.append(targeted)
-                new_rec_row.append(caught)
-                new_rec_row.append(rec_yards)
-                new_rec_row.append(yards_after_catch)
-                new_rec_row.append(passer)
-                receivers.append(new_rec_row)
-        
-        csv_file = self.receivers_csv_file
-        file_exists = os.path.isfile(csv_file)
+        if is_offense:
+            return self._record_offensive_play(index, play_result, accepted_penalty, output_widget)
+        return self._record_defensive_play(index, play_result, accepted_penalty, output_widget)
 
+    def _record_offensive_play(self, index, play_result, accepted_penalty, output_widget):
+        offensive_play_personnel = self.get_offensive_play_personnel(index)
+        output_widget.append(f"Offensive play personnel at index {index}:")
+        if offensive_play_personnel is None or offensive_play_personnel.shape[0] == 0:
+            output_widget.append(f"No offensive play personnel found at index {index}")
+            return None
+        output_widget.append('Formation : ' + str(offensive_play_personnel.iloc[0, 1]))
+        offensive_play_personnel = offensive_play_personnel.drop(index=0)
+        if accepted_penalty:
+            output_widget.append("Skipping receiver tracking due to accepted penalty on the play.")
+        elif 'pass' in play_result:
+            receivers_in_play = self.get_receivers_from_play(play_result, offensive_play_personnel, output_widget)
+            output_widget.append(str(receivers_in_play))
+        return offensive_play_personnel
+
+    def _record_defensive_play(self, index, play_result, accepted_penalty, output_widget):
+        defensive_play_personnel = self.get_defensive_play_personnel(index)
+        offensive_play_personnel = self.get_offensive_play_personnel(index)
+        offensive_formation = ''
+        if offensive_play_personnel is not None and offensive_play_personnel.shape[0] > 0:
+            offensive_formation = str(offensive_play_personnel.iloc[0, 1]).strip()
+        output_widget.append(f"Defensive play personnel at index {index}:")
+        if defensive_play_personnel is None or defensive_play_personnel.shape[0] == 0:
+            output_widget.append(f"No defensive play personnel found at index {index}")
+            return None
+
+        formation = str(defensive_play_personnel.iloc[0, 1])
+        output_widget.append('Formation : ' + formation)
+        defensive_play_personnel = defensive_play_personnel.drop(index=0)
+        normalized_defensive_personnel = self.normalize_defensive_play_personnel(defensive_play_personnel)
+        if any(phrase in play_result for phrase in PASS_RUSH_PHRASES):
+            if accepted_penalty:
+                output_widget.append("Skipping pass rush success tracking due to accepted penalty on the play.")
+            else:
+                self.write_pass_rush_success_rate(
+                    normalized_defensive_personnel, formation, offensive_formation, play_result,
+                    output_widget, play_index=index)
+        if accepted_penalty:
+            output_widget.append("Skipping pass coverage tracking due to accepted penalty on the play.")
+        elif any(phrase in play_result for phrase in COVERAGE_PHRASES):
+            if offensive_play_personnel is None or offensive_play_personnel.empty:
+                output_widget.append(
+                    f"Skipping pass coverage tracking: no offensive play personnel at index {index}.")
+            else:
+                pass_defenders_in_play = self.get_pass_defenders_from_play(
+                    formation, play_result, normalized_defensive_personnel, output_widget, offensive_play_personnel)
+                output_widget.append(str(pass_defenders_in_play))
+        return defensive_play_personnel
+
+    def _append_csv(self, csv_file, header, rows, output_widget, description):
+        # Append rows to a report CSV, writing the header when the file is new.
+        file_exists = os.path.isfile(csv_file)
         try:
             with open(csv_file, 'a', newline='', encoding=CSV_ENCODING) as csvfile:
                 writer = csv.writer(csvfile)
                 if not file_exists:
-                    writer.writerow(['Player Name','Position' ,'Route Prioity', 'Route', 'Targeted?', 'Caught?', 'Yards', 'YAC', 'Passer'])
-                writer.writerows(receivers)
-                output_text = f"Receiver data for this play appended to '{csv_file}'."
-                output_widget.append(output_text)
-                QApplication.processEvents() # this should allow the application to update real time
-        except Exception as e:
-            output_text = f"Error writing to CSV file '{csv_file}': {e}"
-            output_widget.append(output_text)
-            QApplication.processEvents() # this should allow the application to update real time
-        return receivers
+                    writer.writerow(header)
+                writer.writerows(rows)
+            output_widget.append(f"{description} for this play appended to '{csv_file}'.")
+        except OSError as e:
+            output_widget.append(f"Error writing to CSV file '{csv_file}': {e}")
+
+    def get_receivers_from_play(self, play_result, offensive_play_personnel, output_widget):
+        play_result = strip_penalty(play_result)
+        passer = play_result.split(' ')[4]
+        intended_receiver_last_name = parse_intended_receiver(play_result)
+        if intended_receiver_last_name is None:
+            output_widget.append(f"Unrecognized pass outcome, receivers not recorded: {play_result}")
+            return []
+        rows = []
+        for receiver in receivers_in_play(offensive_play_personnel):
+            targeted = caught = rec_yards = yards_after_catch = 0
+            if receiver.name.endswith(intended_receiver_last_name):
+                targeted = 1
+                if 'completed' in play_result:
+                    caught = 1
+                    rec_yards, yards_after_catch = parse_completion(play_result)
+            rows.append([receiver.name, receiver.position, receiver.priority, receiver.route,
+                         targeted, caught, rec_yards, yards_after_catch, passer])
+        self._append_csv(self.receivers_csv_file, RECEIVER_HEADER, rows, output_widget, "Receiver data")
+        return rows
 
     def finalize_receiver_outputs(self, output_widget):
         """Build receiver summary once after all plays are processed."""
@@ -399,99 +430,70 @@ class game_service:
             self.write_receiver_pivot_summary(self.receivers_csv_file, output_widget)
 
     def finalize_defensive_outputs(self, output_widget):
-        """Build defensive pass-rush summaries once after all plays are processed."""
+        """Build the pass rush and pass defense summaries once after all plays are processed."""
         if os.path.isfile(self.pass_rush_csv_file):
             self.write_defensive_pivot_summary(self.pass_rush_csv_file, output_widget)
+        if os.path.isfile(self.pass_def_csv_file):
+            self.write_pass_defense_pivot_summary(self.pass_def_csv_file, output_widget)
+
+    def _read_report(self, csv_file, what, output_widget, **read_options):
+        # A report CSV as a DataFrame, or None (with a message) when missing or empty.
+        if not os.path.isfile(csv_file):
+            output_widget.append(f"Cannot create {what}. Missing '{csv_file}'.")
+            return None
+        df = pd.read_csv(csv_file, **read_options)
+        if df.empty:
+            output_widget.append(f"Cannot create {what}. {os.path.basename(csv_file)} is empty.")
+            return None
+        return df
 
     def write_receiver_pivot_summary(self, receivers_csv_file, output_widget):
         """Writes a second spreadsheet with pivot-style receiver efficiency summaries."""
         summary_csv_file = output_path('receivers_pivot_summary.csv')
         try:
-            if not os.path.isfile(receivers_csv_file):
-                output_widget.append(f"Cannot create pivot summary. Missing '{receivers_csv_file}'.")
-                QApplication.processEvents()
+            receivers_df = self._read_report(receivers_csv_file, "pivot summary", output_widget)
+            if receivers_df is None:
                 return
-
-            receivers_df = pd.read_csv(receivers_csv_file)
-            if receivers_df.empty:
-                output_widget.append("Cannot create pivot summary. Receiver CSV is empty.")
-                QApplication.processEvents()
-                return
-
-            # Ensure expected numeric columns are numeric before aggregations.
-            receivers_df['Yards'] = pd.to_numeric(receivers_df['Yards'], errors='coerce').fillna(0)
-            receivers_df['Caught?'] = pd.to_numeric(receivers_df['Caught?'], errors='coerce').fillna(0)
+            for column in ('Yards', 'Caught?'):
+                receivers_df[column] = pd.to_numeric(receivers_df[column], errors='coerce').fillna(0)
 
             # Pivot 1: yards per reception by receiver.
-            ypr_pivot = pd.pivot_table(
-                receivers_df,
-                index=['Player Name'],
-                values=['Yards', 'Caught?'],
-                aggfunc='sum',
-                fill_value=0
-            ).reset_index()
-            ypr_pivot['Yards/Reception'] = ypr_pivot.apply(
-                lambda row: round(row['Yards'] / row['Caught?'], 2) if row['Caught?'] > 0 else 0,
-                axis=1
-            )
-            ypr_pivot = ypr_pivot[['Player Name', 'Yards', 'Caught?', 'Yards/Reception']]
-            ypr_pivot = ypr_pivot.rename(columns={
+            ypr_pivot = pd.pivot_table(receivers_df, index=['Player Name'], values=['Yards', 'Caught?'],
+                                       aggfunc='sum', fill_value=0).reset_index()
+            ypr_pivot['Yards/Reception'] = ratio_column(ypr_pivot, 'Yards', 'Caught?', 2)
+            ypr_pivot = ypr_pivot[['Player Name', 'Yards', 'Caught?', 'Yards/Reception']].rename(columns={
                 'Yards': 'Total Receiving Yards',
                 'Caught?': 'Total Receptions',
                 'Yards/Reception': 'Yards Per Reception'
             })
 
             # Pivot 2: yards per route run by receiver.
-            yprr_pivot = pd.pivot_table(
-                receivers_df,
-                index=['Player Name'],
-                values=['Yards', 'Route'],
-                aggfunc={'Yards': 'sum', 'Route': 'count'},
-                fill_value=0
-            ).reset_index()
+            yprr_pivot = pd.pivot_table(receivers_df, index=['Player Name'], values=['Yards', 'Route'],
+                                        aggfunc={'Yards': 'sum', 'Route': 'count'}, fill_value=0).reset_index()
             yprr_pivot = yprr_pivot.rename(columns={'Route': 'Total Routes Run', 'Yards': 'Total Receiving Yards'})
-            yprr_pivot['Yards Per Route Run'] = yprr_pivot.apply(
-                lambda row: round(row['Total Receiving Yards'] / row['Total Routes Run'], 2) if row['Total Routes Run'] > 0 else 0,
-                axis=1
-            )
+            yprr_pivot['Yards Per Route Run'] = ratio_column(
+                yprr_pivot, 'Total Receiving Yards', 'Total Routes Run', 2)
             yprr_pivot = yprr_pivot[['Player Name', 'Total Receiving Yards', 'Total Routes Run', 'Yards Per Route Run']]
 
-            with open(summary_csv_file, 'w', newline='', encoding=CSV_ENCODING) as csvfile:
-                csvfile.write('Pivot Table - Yards Per Reception\n')
-                ypr_pivot.to_csv(csvfile, index=False, header=True)
-                csvfile.write('\n')
-                csvfile.write('Pivot Table - Yards Per Route Run\n')
-                yprr_pivot.to_csv(csvfile, index=False, header=True)
-
+            write_tables(summary_csv_file, [
+                ('Pivot Table - Yards Per Reception', ypr_pivot),
+                ('Pivot Table - Yards Per Route Run', yprr_pivot),
+            ])
             output_widget.append(
                 f"Receiver pivot summary updated in '{summary_csv_file}' (Yards Per Reception and Yards Per Route Run)."
             )
-            QApplication.processEvents()
         except Exception as e:
             output_widget.append(f"Error creating receiver pivot summary '{summary_csv_file}': {e}")
-            QApplication.processEvents()
 
     def write_defensive_pivot_summary(self, pass_rush_csv_file, output_widget):
         """Writes defensive pivot-style pass-rush success summaries."""
         summary_csv_file = output_path('defensive_pass_rush_pivot_summary.csv')
         try:
-            if not os.path.isfile(pass_rush_csv_file):
-                output_widget.append(f"Cannot create defensive pivot summary. Missing '{pass_rush_csv_file}'.")
-                QApplication.processEvents()
+            pass_rush_df = self._read_report(pass_rush_csv_file, "defensive pivot summary", output_widget)
+            if pass_rush_df is None:
                 return
-
-            pass_rush_df = pd.read_csv(pass_rush_csv_file)
-            if pass_rush_df.empty:
-                output_widget.append("Cannot create defensive pivot summary. Pass rush CSV is empty.")
-                QApplication.processEvents()
-                return
-
-            pass_rush_df['Pass Rush Success'] = pd.to_numeric(
-                pass_rush_df['Pass Rush Success'], errors='coerce'
-            ).fillna(0)
-            pass_rush_df['Blitz Occurred'] = pd.to_numeric(
-                pass_rush_df['Blitz Occurred'], errors='coerce'
-            ).fillna(0)
+            for column in ('Pass Rush Success', 'Blitz Occurred'):
+                pass_rush_df[column] = pd.to_numeric(pass_rush_df[column], errors='coerce').fillna(0)
             if 'Play Index' in pass_rush_df.columns:
                 pass_rush_df['Play Index'] = pd.to_numeric(pass_rush_df['Play Index'], errors='coerce')
 
@@ -503,101 +505,78 @@ class game_service:
             else:
                 pass_rush_df['_PlayKey'] = pass_rush_df.index
 
-            # Pivot 1: pass rush success rate by coverage shell/formation.
-            # This is play-level to reflect how many times each coverage was called.
+            # Pivot 1: pass rush success rate by coverage shell/formation, one row per play.
             coverage_plays_df = pass_rush_df.groupby(
-                ['_PlayKey', 'Formation/Coverage'], as_index=False
-            ).agg({'Pass Rush Success': 'max'})
-            coverage_pivot = pd.pivot_table(
-                coverage_plays_df,
-                index=['Formation/Coverage'],
-                values=['Pass Rush Success'],
-                aggfunc=['sum', 'count'],
-                fill_value=0
-            ).reset_index()
-            coverage_pivot.columns = [
-                'Formation/Coverage',
-                'Total Pass Rush Successes',
-                'Number of Times Called'
-            ]
-            coverage_pivot['Pass Rush Success Rate'] = coverage_pivot.apply(
-                lambda row: round(
-                    row['Total Pass Rush Successes'] / row['Number of Times Called'], 3
-                ) if row['Number of Times Called'] > 0 else 0,
-                axis=1
-            )
+                ['_PlayKey', 'Formation/Coverage'], as_index=False).agg({'Pass Rush Success': 'max'})
+            coverage_pivot = success_rate_table(coverage_plays_df, 'Formation/Coverage', 'Pass Rush Success', (
+                'Formation/Coverage', 'Total Pass Rush Successes', 'Number of Times Called',
+                'Pass Rush Success Rate'))
 
-            # Pivot 2: pass rush success rate by whether a blitz occurred on the play.
-            # This is play-level, not defender-attempt-level.
+            # Pivot 2: pass rush success rate by whether a blitz occurred, one row per play.
             pass_rush_plays_df = pass_rush_df.groupby('_PlayKey', as_index=False).agg({
                 'Blitz Occurred': 'max',
                 'Pass Rush Success': 'max'
             })
-            blitz_pivot = pd.pivot_table(
-                pass_rush_plays_df,
-                index=['Blitz Occurred'],
-                values=['Pass Rush Success'],
-                aggfunc=['sum', 'count'],
-                fill_value=0
-            ).reset_index()
-            blitz_pivot.columns = [
-                'Blitz Occurred',
-                'Total Successful Pass Rush Plays',
-                'Total Plays'
-            ]
+            blitz_pivot = success_rate_table(pass_rush_plays_df, 'Blitz Occurred', 'Pass Rush Success', (
+                'Blitz Occurred', 'Total Successful Pass Rush Plays', 'Total Plays', 'Pass Rush Success Rate'))
             blitz_pivot['Blitz Occurred'] = blitz_pivot['Blitz Occurred'].apply(
-                lambda value: 'Yes' if int(value) == 1 else 'No'
-            )
-            blitz_pivot['Pass Rush Success Rate'] = blitz_pivot.apply(
-                lambda row: round(
-                    row['Total Successful Pass Rush Plays'] / row['Total Plays'], 3
-                ) if row['Total Plays'] > 0 else 0,
-                axis=1
-            )
+                lambda value: 'Yes' if int(value) == 1 else 'No')
 
             # Pivot 3: each rusher's pass rush success rate per rushing pass play.
             player_plays_df = pass_rush_df.groupby(
-                ['_PlayKey', 'Defender Name'], as_index=False
-            ).agg({'Pass Rush Success': 'max'})
-            player_pivot = pd.pivot_table(
-                player_plays_df,
-                index=['Defender Name'],
-                values=['Pass Rush Success'],
-                aggfunc=['sum', 'count'],
-                fill_value=0
-            ).reset_index()
-            player_pivot.columns = [
-                'Defender Name',
-                'Total Pass Rush Successes',
-                'Number of Pass Plays Rushing'
-            ]
-            player_pivot['Pass Rush Success Rate'] = player_pivot.apply(
-                lambda row: round(
-                    row['Total Pass Rush Successes'] / row['Number of Pass Plays Rushing'], 3
-                ) if row['Number of Pass Plays Rushing'] > 0 else 0,
-                axis=1
-            )
+                ['_PlayKey', 'Defender Name'], as_index=False).agg({'Pass Rush Success': 'max'})
+            player_pivot = success_rate_table(player_plays_df, 'Defender Name', 'Pass Rush Success', (
+                'Defender Name', 'Total Pass Rush Successes', 'Number of Pass Plays Rushing',
+                'Pass Rush Success Rate'))
 
-            with open(summary_csv_file, 'w', newline='', encoding=CSV_ENCODING) as csvfile:
-                csvfile.write('Pivot Table - Pass Rush Success Rate Per Coverage\n')
-                coverage_pivot.to_csv(csvfile, index=False, header=True)
-                csvfile.write('\n')
-                csvfile.write('Pivot Table - Pass Rush Success Rate Per Play With Blitz\n')
-                blitz_pivot.to_csv(csvfile, index=False, header=True)
-                csvfile.write('\n')
-                csvfile.write('Pivot Table - Player Pass Rush Success Rate Per Rush\n')
-                player_pivot.to_csv(csvfile, index=False, header=True)
-
+            write_tables(summary_csv_file, [
+                ('Pivot Table - Pass Rush Success Rate Per Coverage', coverage_pivot),
+                ('Pivot Table - Pass Rush Success Rate Per Play With Blitz', blitz_pivot),
+                ('Pivot Table - Player Pass Rush Success Rate Per Rush', player_pivot),
+            ])
             output_widget.append(
                 f"Defensive pivot summary updated in '{summary_csv_file}' (coverage, blitz, and player pass-rush rates)."
             )
-            QApplication.processEvents()
         except Exception as e:
             output_widget.append(f"Error creating defensive pivot summary '{summary_csv_file}': {e}")
-            QApplication.processEvents()
-    
+
+    def write_pass_defense_pivot_summary(self, pass_def_csv_file, output_widget):
+        """Writes pass defense summaries: targets, completions and yards allowed per
+        primary defender and per coverage call."""
+        summary_csv_file = output_path('pass_def_pivot_summary.csv')
+        try:
+            pass_def_df = self._read_report(pass_def_csv_file, "pass defense pivot summary", output_widget,
+                                            keep_default_na=False)
+            if pass_def_df is None:
+                return
+            for column in ('Caught?', 'Yards'):
+                pass_def_df[column] = pd.to_numeric(pass_def_df[column], errors='coerce').fillna(0)
+            pass_def_df['Coverage Call'] = pass_def_df['Formation'].map(coverage_call)
+
+            def allowed_table(df, index, index_label):
+                table = df.groupby(index, as_index=False).agg(
+                    Targets=('Caught?', 'count'),
+                    Completions_Allowed=('Caught?', 'sum'),
+                    Yards_Allowed=('Yards', 'sum'),
+                ).rename(columns={index: index_label, 'Completions_Allowed': 'Completions Allowed',
+                                  'Yards_Allowed': 'Yards Allowed'})
+                table['Completion Rate Allowed'] = ratio_column(table, 'Completions Allowed', 'Targets', 3)
+                table['Yards Per Target'] = ratio_column(table, 'Yards Allowed', 'Targets', 2)
+                return table
+
+            credited = pass_def_df[pass_def_df['Player Name'] != '']
+            write_tables(summary_csv_file, [
+                ('Pivot Table - Pass Defense Per Defender', allowed_table(credited, 'Player Name', 'Defender Name')),
+                ('Pivot Table - Pass Defense Per Coverage', allowed_table(pass_def_df, 'Coverage Call', 'Coverage')),
+            ])
+            output_widget.append(
+                f"Pass defense pivot summary updated in '{summary_csv_file}' (per defender and per coverage).")
+        except Exception as e:
+            output_widget.append(f"Error creating pass defense pivot summary '{summary_csv_file}': {e}")
+
     def get_coverage_assignment(self, route, position, off_formation, def_formation):
-        # Dispatcher for coverage assignment classes
+        # Dispatcher for coverage assignment classes. FOF8 can add a modifier after the
+        # coverage ("Cover-1, Buzz"); the coverage name is matched anywhere in the call.
         if 'Man to Man' in def_formation:
             return ManCoverageAssignment(route, position, off_formation, def_formation)
         elif 'Tampa-2' in def_formation:
@@ -620,14 +599,16 @@ class game_service:
             return None
 
     def normalize_defensive_play_personnel(self, defensive_play_personnel):
+        # Already normalized (the play loop normalizes once and passes it on): leave as is.
+        if tuple(defensive_play_personnel.columns) == self.NORMALIZED_DEFENSE_COLUMNS:
+            return defensive_play_personnel
         defensive_play_personnel = defensive_play_personnel.copy()
         defensive_play_personnel.columns = ['Position_Player', 'Assignment', 'Rating']
         defensive_play_personnel[['Position', 'Player']] = defensive_play_personnel['Position_Player'].str.split(' ', n=1, expand=True)
         defensive_play_personnel = defensive_play_personnel.drop(columns=['Position_Player'])
-        defensive_play_personnel = defensive_play_personnel[['Position', 'Player', 'Assignment', 'Rating']]
-        defensive_play_personnel['Position'] = defensive_play_personnel['Position'].astype(str).str.strip()
-        defensive_play_personnel['Player'] = defensive_play_personnel['Player'].astype(str).str.strip()
-        defensive_play_personnel['Assignment'] = defensive_play_personnel['Assignment'].astype(str).str.strip()
+        defensive_play_personnel = defensive_play_personnel[list(self.NORMALIZED_DEFENSE_COLUMNS)]
+        for column in ('Position', 'Player', 'Assignment'):
+            defensive_play_personnel[column] = defensive_play_personnel[column].astype(str).str.strip()
         return defensive_play_personnel
 
     def get_pass_rusher_from_play(self, play_result):
@@ -658,9 +639,7 @@ class game_service:
             tokens = [token for token in cleaned.split() if token]
             if not tokens:
                 return '', ''
-            first_initial = tokens[0][0].upper()
-            last_name = tokens[-1].upper()
-            return first_initial, last_name
+            return tokens[0][0].upper(), tokens[-1].upper()
 
         defender_initial, defender_last = normalize_for_match(defender_name)
         rusher_initial, rusher_last = normalize_for_match(pass_rusher_name)
@@ -696,270 +675,120 @@ class game_service:
                 pass_rush_success
             ])
 
-        if not pass_rush_rows:
-            return
+        if pass_rush_rows:
+            self._append_csv(self.pass_rush_csv_file, PASS_RUSH_HEADER, pass_rush_rows, output_widget,
+                             "Pass rush success data")
 
-        csv_file = self.pass_rush_csv_file
-        file_exists = os.path.isfile(csv_file)
+    def _defender_at(self, defense, position):
+        # (position, name, assignment) of the defender the play table lists at a
+        # position, or None when nobody played there.
+        row = defense[defense['Position'] == position]
+        if row.empty:
+            return None
+        return position, str(row['Player'].iloc[0]), str(row['Assignment'].iloc[0])
 
-        try:
-            with open(csv_file, 'a', newline='', encoding=CSV_ENCODING) as csvfile:
-                writer = csv.writer(csvfile)
-                if not file_exists:
-                    writer.writerow(['Play Index', 'Defender Name', 'Defender Position', 'Defense Coverage', 'Formation/Coverage', 'Offensive Formation', 'Blitz', 'Blitz Occurred', 'Pass Rush Success'])
-                writer.writerows(pass_rush_rows)
-                output_widget.append(f"Pass rush success data for this play appended to '{csv_file}'.")
-                QApplication.processEvents() # this should allow the application to update real time
-        except Exception as e:
-            output_widget.append(f"Error writing to CSV file '{csv_file}': {e}")
-            QApplication.processEvents() # this should allow the application to update real time
-    
-    def get_pass_defenders_from_play(self, formation, play_result, defensive_play_personnel, output_widget, offensive_play_personnel):     
-        pass_def = []
+    def _explicit_double(self, defense, receiver_position):
+        # A defender the play table assigns to double this receiver, e.g. "Double X(SE)".
+        label = f"Double {receiver_position}"
+        row = defense[defense['Assignment'] == label]
+        if row.empty:
+            row = defense[defense['Assignment'].str.contains(label, case=False, regex=False)]
+        if row.empty:
+            return None
+        # Recorded as a double team on the receiver, whichever receiver it is.
+        return str(row['Position'].iloc[0]), str(row['Player'].iloc[0]), 'Double Coverage Receiver'
+
+    def _credit_coverage(self, coverage, receiver, defense, output_widget):
+        """The (position, name, coverage type) of the primary defender and the double on
+        this receiver. The coverage call says who should cover him; the play table says
+        what each defender actually did, and that decides who gets the credit."""
+        route = receiver.route
+        prim_position, doub_position = coverage.assign() if coverage else (None, None)
+        double = (doub_position, '', '')
+
+        explicit_double = self._explicit_double(defense, receiver.coverage_position)
+        if explicit_double is not None:
+            double = explicit_double
+            output_widget.append(
+                f"Explicit double coverage found: {double[2]} by {double[0]} {double[1]}")
+
+        if prim_position is None:
+            output_widget.append(f"No primary defender found for assigned position {prim_position}")
+            return (None, '', ''), double
+
+        primary = self._defender_at(defense, prim_position)
+        if primary is None:
+            output_widget.append(f"No defender found for assigned position {prim_position}")
+            primary = (prim_position, '', '')
+        if doub_position is not None and explicit_double is None:
+            double = self._defender_at(defense, doub_position) or double
+
+        # A defender who rushed, blitzed or spied the QB was not covering, so he gets no credit.
+        if double[2] and not is_pass_coverage(double[2]):
+            double = NO_DEFENDER
+        if primary[2] and not is_pass_coverage(primary[2]):
+            primary, double = (double, NO_DEFENDER) if double[0] else (NO_DEFENDER, double)
+        double = (double[0] or '', double[1], double[2])
+
+        primary, double = promote_deep_zone_on_deep_route(route, primary, double)
+
+        # Still a short zone defender on a deep route with nobody deep over him: the
+        # coverage named a defender FOF moved underneath on this play. Credit whoever the
+        # play table shows in the deep zone instead.
+        if route in DEEP_ROUTES and primary[2] == 'Short Zone' and not double[0] and coverage:
+            primary = find_deep_zone_defender(defense, coverage.deep_zone_candidates()) or primary
+
+        # The mirror case: a deep zone defender credited on a short route. Hand the
+        # receiver to the short zone defender who had him instead.
+        deep_zone_underneath = getattr(coverage, 'DEEP_ZONE_UNDERNEATH', frozenset())
+        primary, double = promote_short_zone_on_short_route(route, primary, double, deep_zone_underneath)
+        if (route in CoverageAssignments.SHORT_ROUTES and primary[2] == 'Deep Zone'
+                and primary[0] not in deep_zone_underneath and not double[0] and coverage):
+            primary = find_short_zone_defender(defense, coverage.short_zone_candidates()) or primary
+        return primary, double
+
+    def get_pass_defenders_from_play(self, formation, play_result, defensive_play_personnel, output_widget, offensive_play_personnel):
+        """Credit the targeted receiver's defenders, append the play to pass_def_in_game.csv
+        and return a list with a dict for the credited primary defender (empty if none)."""
+        play_result = strip_penalty(play_result)
+        off_formation = str(offensive_play_personnel.iloc[0, 1])
+        defense = self.normalize_defensive_play_personnel(defensive_play_personnel)
+
+        intended_receiver_last_name = parse_intended_receiver(play_result)
+        if intended_receiver_last_name is None:
+            output_widget.append(f"Unrecognized pass outcome, coverage not recorded: {play_result}")
+            return []
+        receiver = next((r for r in receivers_in_play(offensive_play_personnel.iloc[1:])
+                         if r.name.endswith(intended_receiver_last_name)), None)
+        if receiver is None:
+            return []
+
+        coverage = self.get_coverage_assignment(receiver.route, receiver.coverage_position, off_formation, formation)
+        primary, double = self._credit_coverage(coverage, receiver, defense, output_widget)
+
         pass_defenders = []
-        PENALTY_find = play_result.find("PENALTY")
-        if(PENALTY_find != -1):
-            play_result = play_result[:PENALTY_find]
-        play_result_arr = play_result.split(' ')
-        off_formation = offensive_play_personnel.iloc[0,1]
-        off_formation = str(off_formation)
-        def_formation = formation
+        if primary[0] is not None:
+            pass_defenders.append({
+                "assigned_position": primary[0],
+                "defender_name": primary[1],
+                "coverage_type": primary[2],
+                "receiver_position": receiver.coverage_position,
+                "route": receiver.route,
+                "def_formation": formation,
+                "off_formation": off_formation
+            })
+            output_widget.append(
+                f"Primary defender: {primary[1]} ({primary[0]}), Coverage: {primary[2]}, "
+                f"Receiver: {receiver.coverage_position}, Route: {receiver.route}, "
+                f"Def: {formation}, Off: {off_formation}"
+            )
 
-        defensive_play_personnel = self.normalize_defensive_play_personnel(defensive_play_personnel)
-        
-        Num_TE = 0
-        Num_Slot = 0
-        
-        if 'fell incomplete' in play_result:
-            intended_receiver_last_name = (play_result_arr[12])
-            intended_receiver_last_name = intended_receiver_last_name[:-1]            
-        elif 'completed' in play_result:
-            intended_receiver_last_name = (play_result_arr[10])
-        elif 'intercepted' in play_result:
-            intended_receiver_last_name = (play_result_arr[11])
-        elif 'was thrown incomplete' in play_result:
-            intended_receiver_last_name = (play_result_arr[13])
-            intended_receiver_last_name = intended_receiver_last_name[:-1]
-        elif 'was blocked at the line' in play_result:
-            intended_receiver_last_name = (play_result_arr[15])
-            intended_receiver_last_name = intended_receiver_last_name[:-1]
+        caught = rec_yards = yards_after_catch = 0
+        if 'completed' in play_result:
+            caught = 1
+            rec_yards, yards_after_catch = parse_completion(play_result)
 
-        for i in range(1, len(offensive_play_personnel)):
-            if ('Primary' in str(offensive_play_personnel.iloc[i, 1]) or
-                'Secondary' in str(offensive_play_personnel.iloc[i, 1]) or
-                'Outlet' in str(offensive_play_personnel.iloc[i, 1])
-            ):
-                receiver_name_and_position = str(offensive_play_personnel.iloc[i, 0])
-                position_and_name = receiver_name_and_position.split(' ', 1)
-                receiver_name = position_and_name[1]
-                position = position_and_name[0]
-                match position:
-                    case 'SLOT':
-                        Num_Slot += 1
-                        match Num_Slot:
-                            case 1:
-                                position = 'R'
-                            case 2:
-                                position = 'S'
-                            case 3:
-                                position = 'V'
-                    case 'TE':
-                        Num_TE += 1
-                        match Num_TE:
-                            case 1:
-                                position = 'Y'
-                            case 2:
-                                position = 'T'
-                            case 3:
-                                position = 'U'
-                if receiver_name.endswith(intended_receiver_last_name):
-                    priority_plus_route = str(offensive_play_personnel.iloc[i, 1])
-                    priority_plus_route_arr = priority_plus_route.split(',')
-                    route = priority_plus_route_arr[1]
-                    route = route.lstrip()
-                    
-                    assignment_class = self.get_coverage_assignment(route, position, off_formation, def_formation)
-                    if assignment_class:
-                        prim_assigned, doub_assigned = assignment_class.assign()
-                    else:
-                        prim_assigned, doub_assigned = None, None                 
-                    prim_def_name = ''
-                    doub_def_name = ''
-                    prim_coverage_type = ''
-                    doub_coverage_type = ''
-                    explicit_double_found = False
-
-                    # Handle explicit traditional doubles from the play table, e.g. "Double X(SE)".
-                    explicit_double_label = f"Double {position}"
-                    explicit_double_row = defensive_play_personnel[
-                        defensive_play_personnel['Assignment'] == explicit_double_label
-                    ]
-                    if explicit_double_row.empty:
-                        explicit_double_row = defensive_play_personnel[
-                            defensive_play_personnel['Assignment'].str.contains(explicit_double_label, case=False, regex=False)
-                        ]
-                    if not explicit_double_row.empty:
-                        doub_assigned = str(explicit_double_row['Position'].iloc[0])
-                        doub_def_name = str(explicit_double_row['Player'].iloc[0])
-                        doub_coverage_type = 'Double Coverage Receiver' # changing to double coverage receiver due to not caring if it is x or y or slot, just that it is a double team on the receiver
-                        explicit_double_found = True
-                        output_widget.append(
-                            f"Explicit double coverage found: {doub_coverage_type} by {doub_assigned} {doub_def_name}"
-                        )
-                        QApplication.processEvents() # this should allow the application to update real time
-
-                    if prim_assigned is not None:
-                        try:
-                            defender_row = defensive_play_personnel[defensive_play_personnel['Position'] == prim_assigned]
-                            if not defender_row.empty:
-                                prim_def_name = str(defender_row['Player'].iloc[0])
-                                logger.debug("Primary defender is %s", prim_def_name)
-                                prim_coverage_type = str(defender_row['Assignment'].iloc[0])
-                                logger.debug("Primary coverage type is %s", prim_coverage_type)
-                                pass_defenders.append(defender_row)
-                                QApplication.processEvents() # this should allow the application to update real time
-                            else:
-                                output_widget.append(f"No defender found for assigned position {prim_assigned}")
-                                QApplication.processEvents() # this should allow the application to update real time
-                        except (IndexError, ValueError, TypeError) as e:
-                            logger.warning("Error finding primary defender: %s", e)
-                            prim_def_name = ''
-
-                        if doub_assigned is not None and not explicit_double_found:
-                            try:
-                                defender_row = defensive_play_personnel[defensive_play_personnel['Position'] == doub_assigned]
-                                if not defender_row.empty:
-                                    doub_def_name = str(defender_row['Player'].iloc[0])
-                                    doub_coverage_type = str(defender_row['Assignment'].iloc[0])
-                            except (IndexError, ValueError, TypeError) as e:
-                                logger.warning("Error finding double team defender: %s", e)
-                                doub_def_name = ''
-
-                        # The coverage call says who should cover this receiver, but the play
-                        # table says what each defender actually did. A defender who rushed,
-                        # blitzed or spied the QB was not covering, so he gets no credit.
-                        if doub_coverage_type and not is_pass_coverage(doub_coverage_type):
-                            doub_assigned = ''
-                            doub_def_name = ''
-                            doub_coverage_type = ''
-
-                        if prim_coverage_type and not is_pass_coverage(prim_coverage_type):
-                            if doub_assigned:
-                                prim_assigned = doub_assigned
-                                prim_def_name = doub_def_name
-                                prim_coverage_type = doub_coverage_type
-                                doub_assigned = ''
-                                doub_def_name = ''
-                                doub_coverage_type = ''
-                            else:
-                                prim_assigned = ''
-                                prim_def_name = ''
-                                prim_coverage_type = ''
-
-                        (prim_assigned, prim_def_name, prim_coverage_type), \
-                            (doub_assigned, doub_def_name, doub_coverage_type) = \
-                            promote_deep_zone_on_deep_route(
-                                route,
-                                (prim_assigned, prim_def_name, prim_coverage_type),
-                                (doub_assigned or '', doub_def_name, doub_coverage_type),
-                            )
-
-                        # Still a short zone defender on a deep route with nobody deep over
-                        # him: the coverage named a defender FOF moved underneath on this
-                        # play. Credit whoever the play table shows in the deep zone instead.
-                        if (route in DEEP_ROUTES and prim_coverage_type == 'Short Zone'
-                                and not doub_assigned and assignment_class):
-                            deep_defender = find_deep_zone_defender(
-                                defensive_play_personnel, assignment_class.deep_zone_candidates())
-                            if deep_defender is not None:
-                                prim_assigned, prim_def_name, prim_coverage_type = deep_defender
-
-                        # The mirror case: a deep zone defender credited on a short route.
-                        # Hand the receiver to the short zone defender who had him instead.
-                        deep_zone_underneath = getattr(
-                            assignment_class, 'DEEP_ZONE_UNDERNEATH', frozenset())
-                        (prim_assigned, prim_def_name, prim_coverage_type), \
-                            (doub_assigned, doub_def_name, doub_coverage_type) = \
-                            promote_short_zone_on_short_route(
-                                route,
-                                (prim_assigned, prim_def_name, prim_coverage_type),
-                                (doub_assigned or '', doub_def_name, doub_coverage_type),
-                                deep_zone_underneath,
-                            )
-                        if (route in CoverageAssignments.SHORT_ROUTES
-                                and prim_coverage_type == 'Deep Zone'
-                                and prim_assigned not in deep_zone_underneath
-                                and not doub_assigned and assignment_class):
-                            short_defender = find_short_zone_defender(
-                                defensive_play_personnel, assignment_class.short_zone_candidates())
-                            if short_defender is not None:
-                                prim_assigned, prim_def_name, prim_coverage_type = short_defender
-                        result = {
-                            "assigned_position": prim_assigned,
-                            "defender_name": prim_def_name,
-                            "coverage_type": prim_coverage_type,
-                            "receiver_position": position,
-                            "route": route,
-                            "def_formation": def_formation,
-                            "off_formation": off_formation
-                        }
-
-                        pass_defenders.append(result)
-                        output_widget.append(
-                            f"Primary defender: {prim_def_name} ({prim_assigned}), Coverage: {prim_coverage_type}, "
-                            f"Receiver: {position}, Route: {route}, Def: {def_formation}, Off: {off_formation}"
-                        )
-                        QApplication.processEvents() # this should allow the application to update real time
-                    else:
-                        output_widget.append(f"No primary defender found for assigned position {prim_assigned}")
-                        QApplication.processEvents() # this should allow the application to update real time
-
-                    QApplication.processEvents() # this should allow the application to update real time
-                    logger.debug("Pass defenders: %s", pass_defenders)
-                    logger.debug("Receiver was %s", position)
-
-                    if 'completed' in play_result:
-                        caught = 1
-                        rec_yards = int(play_result_arr[12])
-                        yards_after_catch = 0
-                        if 'after the catch' in play_result:
-                            words = play_result.split()
-                            index_after = words.index("after")
-                            yards_after_catch = int(words[index_after - 2])
-                    else:
-                        caught = 0
-                        rec_yards = 0
-                        yards_after_catch = 0
-
-                    new_pass_def_row = []
-                    new_pass_def_row.append(prim_def_name)
-                    new_pass_def_row.append(prim_assigned)             
-                    new_pass_def_row.append(position)
-                    new_pass_def_row.append(route)
-                    new_pass_def_row.append(prim_coverage_type)
-                    new_pass_def_row.append(def_formation)
-                    new_pass_def_row.append(caught)
-                    new_pass_def_row.append(rec_yards)
-                    new_pass_def_row.append(yards_after_catch)
-                    new_pass_def_row.append(doub_assigned)
-                    new_pass_def_row.append(doub_def_name)
-                    new_pass_def_row.append(doub_coverage_type)
-                    pass_def.append(new_pass_def_row)
-
-                    csv_file = output_path('pass_def_in_game.csv')
-                    file_exists = os.path.isfile(csv_file)
-
-                    try:
-                        with open(csv_file, 'a', newline='', encoding=CSV_ENCODING) as csvfile:
-                            writer = csv.writer(csvfile)
-                            if not file_exists:
-                                writer.writerow(['Player Name','Position' ,'Receiver', 'Route', 'Coverage', 'Formation', 'Caught?', 'Yards', 'YAC', 'DC Position', 'DC Player Name', 'DC Coverage'])
-                            writer.writerows(pass_def)
-                            output_text = f"Pass defender data for this play appended to '{csv_file}'."
-                            output_widget.append(output_text)
-                            QApplication.processEvents() # this should allow the application to update real time
-                    except Exception as e:
-                        output_text = f"Error writing to CSV file '{csv_file}': {e}"
-                        output_widget.append(output_text)
-                        QApplication.processEvents() # this should allow the application to update real time
-                    return pass_defenders
+        row = [primary[1], primary[0], receiver.coverage_position, receiver.route, primary[2], formation,
+               caught, rec_yards, yards_after_catch, double[0], double[1], double[2]]
+        self._append_csv(self.pass_def_csv_file, PASS_DEF_HEADER, [row], output_widget, "Pass defender data")
+        return pass_defenders

@@ -3,7 +3,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from game_service import game_service
+from game_service import GameService
 
 
 class _Assignment:
@@ -16,14 +16,14 @@ class _Assignment:
 
 
 def _service(temp_data_root, output_widget):
-    return game_service(str(temp_data_root))
+    return GameService(str(temp_data_root))
 
 
-def test_read_game_log_returns_box_log_path(temp_data_root, output_widget):
+def test_game_log_path_returns_box_log_path(temp_data_root, output_widget):
     service = _service(temp_data_root, output_widget)
 
     expected = temp_data_root / "leagues" / "SFL00004" / "lastboxlog.html"
-    assert Path(service.read_game_log(str(temp_data_root))) == expected
+    assert Path(service.game_log_path()) == expected
 
 
 def test_game_log_html_is_parsed_once(monkeypatch, temp_data_root, output_widget):
@@ -37,8 +37,8 @@ def test_game_log_html_is_parsed_once(monkeypatch, temp_data_root, output_widget
 
     monkeypatch.setattr("game_service.pd.read_html", fake_read_html)
     service = _service(temp_data_root, output_widget)
-    service.get_game_result(str(temp_data_root))
-    service._load_all_tables(str(temp_data_root))
+    service.get_game_result()
+    service._load_all_tables()
 
     assert calls["count"] == 1
 
@@ -56,8 +56,8 @@ def test_load_all_tables_uses_cache(monkeypatch, temp_data_root, output_widget):
     monkeypatch.setattr("game_service.pd.read_html", fake_read_html)
 
     service = _service(temp_data_root, output_widget)
-    first = service._load_all_tables(str(temp_data_root))
-    second = service._load_all_tables(str(temp_data_root))
+    first = service._load_all_tables()
+    second = service._load_all_tables()
 
     assert first is second
     assert calls["count"] == 1
@@ -76,8 +76,8 @@ def test_clean_game_result_filters_and_caches(monkeypatch, temp_data_root, outpu
     )
     monkeypatch.setattr(service, "get_game_result", lambda *_args, **_kwargs: [raw.copy()])
 
-    cleaned = service.get_clean_game_result(str(temp_data_root), output_widget)
-    cleaned_again = service.get_clean_game_result(str(temp_data_root), output_widget)
+    cleaned = service.get_clean_game_result(output_widget)
+    cleaned_again = service.get_clean_game_result(output_widget)
 
     assert len(cleaned) == 1
     assert cleaned_again is cleaned
@@ -95,7 +95,7 @@ def test_get_game_result_delegates_to_read_html(monkeypatch, temp_data_root, out
 
     monkeypatch.setattr("game_service.pd.read_html", fake_read_html)
     service = _service(temp_data_root, output_widget)
-    result = service.get_game_result(str(temp_data_root))
+    result = service.get_game_result()
 
     assert called["ok"] is True
     assert isinstance(result, list)
@@ -106,13 +106,13 @@ def test_offense_and_defense_play_personnel_handles_index_errors(temp_data_root,
     table = pd.DataFrame([["A", "B", "C", "D", "E", "F"]])
     service._all_tables = [table, table]
 
-    off = service.get_offensive_play_personnel(0, str(temp_data_root))
-    deff = service.get_defensive_play_personnel(0, str(temp_data_root))
+    off = service.get_offensive_play_personnel(0)
+    deff = service.get_defensive_play_personnel(0)
     assert list(off.columns) == [0, 1, 2]
     assert list(deff.columns) == [3, 4, 5]
 
-    assert service.get_offensive_play_personnel(99, str(temp_data_root)) is None
-    assert service.get_defensive_play_personnel(99, str(temp_data_root)) is None
+    assert service.get_offensive_play_personnel(99) is None
+    assert service.get_defensive_play_personnel(99) is None
 
 
 def test_player_name_from_play_variants(temp_data_root, output_widget):
@@ -127,8 +127,8 @@ def test_get_play_result_with_cleanup_and_missing_index(temp_data_root, output_w
     service = _service(temp_data_root, output_widget)
     service.cleaned_game_log = pd.DataFrame({0: ["X Play-Action. A B C OFFENSE"]})
 
-    assert service.get_play_result(0, str(temp_data_root), output_widget) == "X A B C "
-    assert service.get_play_result(99, str(temp_data_root), output_widget) is None
+    assert service.get_play_result(0, output_widget) == "X A B C "
+    assert service.get_play_result(99, output_widget) is None
 
 
 def test_get_player_performance_offense_branch(monkeypatch, temp_data_root, output_widget):
@@ -146,7 +146,7 @@ def test_get_player_performance_offense_branch(monkeypatch, temp_data_root, outp
     monkeypatch.setattr(service, "get_offensive_play_personnel", lambda *_args, **_kwargs: offense_df.copy())
     monkeypatch.setattr(service, "get_receivers_from_play", lambda *_args, **_kwargs: [["ok"]])
 
-    result = service.get_player_performance_from_play(0, "Cleveland", str(temp_data_root), output_widget)
+    result = service.get_player_performance_from_play(0, "Cleveland", output_widget)
     assert result is not None
     assert result.shape[0] == 1
 
@@ -172,7 +172,7 @@ def test_get_player_performance_defense_branch(monkeypatch, temp_data_root, outp
     monkeypatch.setattr(service, "write_pass_rush_success_rate", lambda *_args, **_kwargs: calls.__setitem__("rush", calls["rush"] + 1))
     monkeypatch.setattr(service, "get_pass_defenders_from_play", lambda *_args, **_kwargs: calls.__setitem__("pass_def", calls["pass_def"] + 1) or [])
 
-    result = service.get_player_performance_from_play(0, "Cleveland", str(temp_data_root), output_widget)
+    result = service.get_player_performance_from_play(0, "Cleveland", output_widget)
     assert result is not None
     assert calls["rush"] == 1
     assert calls["pass_def"] == 1
@@ -198,7 +198,7 @@ def test_get_player_performance_defense_branch_skips_accepted_penalty(monkeypatc
     monkeypatch.setattr(service, "write_pass_rush_success_rate", lambda *_args, **_kwargs: calls.__setitem__("rush", calls["rush"] + 1))
     monkeypatch.setattr(service, "get_pass_defenders_from_play", lambda *_args, **_kwargs: calls.__setitem__("pass_def", calls["pass_def"] + 1) or [])
 
-    service.get_player_performance_from_play(0, "Cleveland", str(temp_data_root), output_widget)
+    service.get_player_performance_from_play(0, "Cleveland", output_widget)
     assert calls["rush"] == 0
     assert calls["pass_def"] == 0
 
@@ -224,7 +224,7 @@ def test_get_player_performance_defense_branch_skips_holding_called_back(monkeyp
     monkeypatch.setattr(service, "write_pass_rush_success_rate", lambda *_args, **_kwargs: calls.__setitem__("rush", calls["rush"] + 1))
     monkeypatch.setattr(service, "get_pass_defenders_from_play", lambda *_args, **_kwargs: calls.__setitem__("pass_def", calls["pass_def"] + 1) or [])
 
-    service.get_player_performance_from_play(0, "Cleveland", str(temp_data_root), output_widget)
+    service.get_player_performance_from_play(0, "Cleveland", output_widget)
     assert calls == {"rush": 0, "pass_def": 0}
 
 
@@ -239,7 +239,7 @@ def test_get_player_performance_offense_branch_skips_holding_called_back(monkeyp
     calls = {"receivers": 0}
     monkeypatch.setattr(service, "get_receivers_from_play", lambda *_args, **_kwargs: calls.__setitem__("receivers", calls["receivers"] + 1) or [])
 
-    service.get_player_performance_from_play(0, "Cleveland", str(temp_data_root), output_widget)
+    service.get_player_performance_from_play(0, "Cleveland", output_widget)
     assert calls["receivers"] == 0
 
 
@@ -263,7 +263,7 @@ def test_get_player_performance_defense_branch_includes_declined_penalty(monkeyp
     monkeypatch.setattr(service, "write_pass_rush_success_rate", lambda *_args, **_kwargs: calls.__setitem__("rush", calls["rush"] + 1))
     monkeypatch.setattr(service, "get_pass_defenders_from_play", lambda *_args, **_kwargs: calls.__setitem__("pass_def", calls["pass_def"] + 1) or [])
 
-    service.get_player_performance_from_play(0, "Cleveland", str(temp_data_root), output_widget)
+    service.get_player_performance_from_play(0, "Cleveland", output_widget)
     assert calls["rush"] == 1
     assert calls["pass_def"] == 1
 
@@ -272,7 +272,7 @@ def test_get_player_performance_missing_play(monkeypatch, temp_data_root, output
     service = _service(temp_data_root, output_widget)
     monkeypatch.setattr(service, "get_play_result", lambda *_args, **_kwargs: None)
 
-    assert service.get_player_performance_from_play(0, "Cleveland", str(temp_data_root), output_widget) is None
+    assert service.get_player_performance_from_play(0, "Cleveland", output_widget) is None
 
 
 def test_get_receivers_from_play_and_pivot(in_temp_cwd, temp_data_root, output_widget):
@@ -301,7 +301,7 @@ def test_write_receiver_pivot_summary_missing_and_empty(in_temp_cwd, temp_data_r
 
     pd.DataFrame(columns=["Player Name", "Yards", "Caught?", "Route"]).to_csv("empty.csv", index=False)
     service.write_receiver_pivot_summary("empty.csv", output_widget)
-    assert any("Receiver CSV is empty" in msg for msg in output_widget.messages)
+    assert any("is empty" in msg and "pivot summary" in msg for msg in output_widget.messages)
 
 
 def test_get_coverage_assignment_dispatch(temp_data_root, output_widget):
@@ -370,7 +370,7 @@ def test_write_defensive_pivot_summary_missing_and_empty(in_temp_cwd, temp_data_
         ]
     ).to_csv("empty_pass_rush.csv", index=False)
     service.write_defensive_pivot_summary("empty_pass_rush.csv", output_widget)
-    assert any("Pass rush CSV is empty" in msg for msg in output_widget.messages)
+    assert any("empty_pass_rush.csv is empty" in msg for msg in output_widget.messages)
 
 
 def test_write_defensive_pivot_summary_creates_three_tables(in_temp_cwd, temp_data_root, output_widget):

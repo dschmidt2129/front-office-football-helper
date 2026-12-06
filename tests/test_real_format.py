@@ -1,0 +1,235 @@
+"""End-to-end tests on a box log written in FOF8's real lastboxlog.html format.
+
+The play sentences, the nested personnel tables and the non-play rows (coin toss,
+kickoff, quarter breaks, pre-snap penalties) follow the layout of a real FOF8 box log;
+the names are made up. The other tests use short stand-in strings, so these are the
+ones that check the parsing against what the game actually writes.
+"""
+import pandas as pd
+import pytest
+
+from front_office_football_service import FrontOfficeFootballService
+from game_service import coverage_call, parse_completion, parse_intended_receiver
+
+OUR_TEAM = "Cleveland"
+
+QB_ROW = ("QB S.Ortiz", "")
+LINEMEN = [("LT M.Ford", ""), ("LG S.Boyd", ""), ("C B.Park", ""), ("RG M.Lee", ""), ("RT M.Stark", "")]
+
+
+def _defense(coverage_assignments=None):
+    # Cleveland's defense in a 4-3: linemen rush, the rest are in coverage.
+    rows = [
+        ("LDE L.Moss", "Rush Passer"), ("1tcDT A.Rubio", "Rush Passer"),
+        ("3tcDT N.Ogle", "Rush Passer"), ("RDE R.Scott", "Rush Passer"),
+        ("SLB R.Flem", "Short Zone"), ("MLB C.Kai", "Short Zone"), ("WLB T.Stev", "Short Zone"),
+        ("LCB H.Reed", "Short Zone"), ("RCB K.Ward", "Short Zone"),
+        ("SS M.Hale", "Deep Zone"), ("FS B.Boyer", "Deep Zone"),
+    ]
+    return [(name, (coverage_assignments or {}).get(name.split()[0], assignment)) for name, assignment in rows]
+
+
+def _opponent_defense():
+    # Buffalo's defense when Cleveland has the ball.
+    return [(f"{pos} X.Def{i}", "Rush Passer" if i < 4 else "Short Zone")
+            for i, pos in enumerate(["LDE", "1tcDT", "3tcDT", "RDE", "SLB", "MLB", "WLB",
+                                     "LCB", "RCB", "SS", "FS"])]
+
+
+def _play(text, off_formation, def_formation, offense, defense):
+    cells = []
+    for (off_player, route), (def_player, assignment) in zip(offense, defense):
+        route_cell = route or "<BR>"
+        cells.append(
+            f"<TR><TD><FONT>{off_player}</FONT></TD><TD><FONT>{route_cell}</FONT></TD>"
+            f"<TD ALIGN=LEFT><FONT>+++</FONT></TD><TD><FONT>{def_player}</FONT></TD>"
+            f"<TD><FONT>{assignment}</FONT></TD><TD ALIGN=LEFT><FONT>+++</FONT></TD></TR>"
+        )
+    return (
+        f"<TR><TD ALIGN=LEFT BGCOLOR=#FFFFFF><FONT COLOR=#1A4A8B>{text}<BR>"
+        f"<TABLE BORDER=0 WIDTH=100%><TR><TD ALIGN=CENTER><FONT>OFFENSE</FONT></TD>"
+        f"<TD COLSPAN=2 ALIGN=CENTER><FONT>{off_formation}</FONT></TD>"
+        f"<TD ALIGN=CENTER><FONT>DEFENSE</FONT></TD>"
+        f"<TD COLPAN=2 ALIGN=CENTER><FONT>{def_formation}</FONT></TD></TR>"
+        + "".join(cells)
+        + "</TABLE></FONT></TD></TR>\n"
+    )
+
+
+def _note(text):
+    return f"<TR><TD ALIGN=LEFT BGCOLOR=#FFF4CC><FONT COLOR=#000066>{text}</FONT></TD></TR>\n"
+
+
+CLE_OFFENSE = [
+    QB_ROW,
+    ("X(SE) A.Price", "Secondary, 1 Out (5-8)"),
+    ("TE E.Stone", "Primary, 4 Curl (9-12)"),
+    ("Z(FL) B.Cole", "Outlet, 9 Fade (27-39)"),
+    ("RB D.Lane", "Outlet, F Flat (0-4)"),
+    *LINEMEN,
+    ("FB P.Hart", ""),
+]
+CLE_RUN = [QB_ROW, ("X(SE) A.Price", ""), ("TE E.Stone", ""), ("Z(FL) B.Cole", ""),
+           ("RB D.Lane", "Ball Carrier"), *LINEMEN, ("FB P.Hart", "")]
+BUF_OFFENSE = [
+    ("QB R.Dunn", ""),
+    ("X(SE) J.Banks", "Primary, 2 Slant (5-8)"),
+    ("TE G.Moor", "Secondary, 0 Dig (0-4)"),
+    ("Z(FL) C.Vann", "Outlet, 7 Corner (19-26)"),
+    ("RB T.Jones", "Outlet, S Screen (S)"),
+    *LINEMEN,
+    ("FB E.Ray", ""),
+]
+
+OPP_DEF = "43 Under, Regular Personnel, Cover-2"
+OUR_COVER_2 = "43 Under, Regular Personnel, Cover-2"
+
+GAME = (
+    "<HTML><BODY><TABLE BORDER=0 CELLSPACING=1 WIDTH=98%>\n"
+    + _note("Played in Cleveland, OH, weather: 70 degrees, fair, calm.")
+    + _note("Buffalo won the toss and elected to receive.")
+    + _note("Start of first quarter.")
+    + _note(" (1Q: 15:00) Kim Fox kicked off 60 yards from the CLE35. Touchback.")
+    # 0: Cleveland completes a pass, with yards after the catch.
+    + _play("1-10-CLE20 (1Q: 11:06) Sam Ortiz pass completed to TE Eli Stone for 12 yards. "
+            "Stone gained 5 yards after the catch. Tackled by S X Def9.",
+            "113 Personnel, Weak formation", OPP_DEF, CLE_OFFENSE, _opponent_defense())
+    # A pre-snap penalty: a row with no personnel table, removed by the play filter.
+    + _note("2-17-CLE43 (1Q: 10:50) PENALTY: G Al Bond of Cleveland was called for a False Start.")
+    # 1: Cleveland incompletion.
+    + _play("2-8-CLE32 (1Q: 10:40) Sam Ortiz pass fell incomplete, intended for WR Al Price. "
+            "CB X Def7 defended the pass.",
+            "113 Personnel, Weak formation", OPP_DEF, CLE_OFFENSE, _opponent_defense())
+    # 2: Cleveland run.
+    + _play("3-8-CLE32 (1Q: 10:02) Dan Lane ran inside the left guard for 3 yards.",
+            "113 Personnel, I formation", OPP_DEF, CLE_RUN, _opponent_defense())
+    + _note("End of first quarter.")
+    # 3: Buffalo completes a slant against Cleveland's Cover-2.
+    + _play("1-10-BUF25 (2Q: 09:00) Ray Dunn pass completed to WR Joe Banks for 8 yards. "
+            "Tackled by CB Kyle Ward.",
+            "113 Personnel, Weak formation", OUR_COVER_2, BUF_OFFENSE, _defense())
+    # 4: Cleveland sacks the Buffalo QB.
+    + _play("2-2-BUF33 (2Q: 08:30) Ray Dunn sacked by DE Lou Moss for a loss of 7 yards.",
+            "113 Personnel, Weak formation", OUR_COVER_2, BUF_OFFENSE, _defense())
+    # 5: Buffalo drop.
+    + _play("3-9-BUF26 (2Q: 08:00) Ray Dunn pass was dropped by WR Joe Banks.",
+            "113 Personnel, Weak formation", OUR_COVER_2, BUF_OFFENSE, _defense())
+    # 6: Buffalo completion for no gain against a Cover-1 call with FOF8's Buzz modifier.
+    + _play("1-10-BUF40 (3Q: 12:00) Ray Dunn pass completed to WR Joe Banks for no gain.",
+            "113 Personnel, Weak formation", "43 Under, Regular Personnel, Cover-1, Buzz", BUF_OFFENSE,
+            _defense({"RCB": "Man-to-Man", "LCB": "Man-to-Man"}))
+    + "</TABLE></BODY></HTML>\n"
+)
+
+
+def _write_league(base):
+    leaguedata = base / "leaguedata" / "SFL00004"
+    pd.DataFrame([
+        {"Player_ID": "1", "First_Name": "Sam", "Last_Name": "Ortiz"},
+        {"Player_ID": "2", "First_Name": "Ray", "Last_Name": "Dunn"},
+        {"Player_ID": "3", "First_Name": "Dan", "Last_Name": "Lane"},
+    ]).to_csv(leaguedata / "player_information.csv", index=False)
+    pd.DataFrame([
+        {"Player_ID": "1", "Team": "30"},
+        {"Player_ID": "2", "Team": "3"},
+        {"Player_ID": "3", "Team": "30"},
+    ]).to_csv(leaguedata / "player_record.csv", index=False)
+    pd.DataFrame([
+        {"Team": 3, "Home_City": "Buffalo"},
+        {"Team": 30, "Home_City": "Cleveland"},
+    ]).to_csv(leaguedata / "team_information.csv", index=False)
+    (base / "leagues" / "SFL00004" / "lastboxlog.html").write_text(GAME, encoding="utf-8")
+
+
+@pytest.fixture
+def processed_game(in_temp_cwd, temp_data_root, output_widget):
+    _write_league(temp_data_root)
+    service = FrontOfficeFootballService(str(temp_data_root))
+    service.iterate_through_gamelog(OUR_TEAM, output_widget)
+    return output_widget.messages
+
+
+def _pass_defense():
+    return pd.read_csv("pass_def_in_game.csv", keep_default_na=False)
+
+
+def test_real_format_sentences_parse():
+    assert parse_intended_receiver(
+        "3-10-BUF39 (1Q: 09:31) Erik Styles pass fell incomplete, intended for TE Reuben Doan. ") == "Doan"
+    assert parse_intended_receiver(
+        "2-13-CLE38 (1Q: 01:16) Rob Hunt pass was thrown incomplete, intended for WR Eric Stone. ") == "Stone"
+    assert parse_intended_receiver(
+        "2-10-BUF44 (2Q: 07:16) Rob Hunt pass was intended for TE Don Cobb and was intercepted "
+        "by S Brad Boyer at the BUF08.") == "Cobb"
+    assert parse_intended_receiver(
+        "3-10-BUF08 (2Q: 06:21) Jo Allen pass was blocked at the line, intended for WR Amir Owens. ") == "Owens"
+    assert parse_intended_receiver("2-10-BUF08 (2Q: 06:28) Jo Allen pass was dropped by TE Jorge Bridges.") == "Bridges"
+    assert parse_intended_receiver("1-10-BUF20 (1Q: 09:14) Jo Allen scrambled for 14 yards.") is None
+    assert parse_completion(
+        "1-10-CLE20 (1Q: 11:06) Rob Hunt pass completed to TE Erik Styles for 41 yards. "
+        "Styles gained 35 yards after the catch.") == (41, 35)
+    assert parse_completion("1-10-BUF20 (1Q: 09:14) Jo Allen pass completed to WR Amir Owens for -2 yards.") == (-2, 0)
+    assert parse_completion("1-10-BUF40 (3Q: 12:00) Ray Dunn pass completed to WR Joe Banks for no gain.") == (0, 0)
+    # A three-word name shifts every word position; the yardage is still found.
+    assert parse_completion(
+        "1-10-DET30 (1Q: 08:00) Jo Goff pass completed to WR Amon-Ra St. Brown for 1 yard. "
+        "St. Brown gained 1 yard after the catch.") == (1, 1)
+    assert coverage_call("43 Under, Regular Personnel, Cover-1, Buzz") == "Cover-1, Buzz"
+    assert coverage_call("True 34, Nickel Personnel, Press-2") == "Press-2"
+
+
+def test_every_play_lines_up_with_its_personnel_table(processed_game):
+    # Seven plays have personnel tables; the six other rows are filtered out.
+    assert sum(m.startswith("Processing play") for m in processed_game) == 7
+    assert not [m for m in processed_game if m.startswith("Error at play")]
+
+
+def test_our_pass_plays_record_receivers(processed_game):
+    receivers = pd.read_csv("receivers_in_game.csv")
+    assert len(receivers) == 8  # four routes on each of the two pass plays
+    targeted = receivers[receivers["Targeted?"] == 1]
+    assert targeted["Player Name"].tolist() == ["E.Stone", "A.Price"]
+    stone = targeted.iloc[0]
+    assert (stone["Caught?"], stone["Yards"], stone["YAC"], stone["Passer"]) == (1, 12, 5, "Ortiz")
+    assert targeted.iloc[1]["Caught?"] == 0
+
+
+def test_opponent_completion_credits_the_covering_defender(processed_game):
+    row = _pass_defense().iloc[0]
+    assert (row["Player Name"], row["Position"], row["Receiver"], row["Route"]) == (
+        "K.Ward", "RCB", "X(SE)", "2 Slant (5-8)")
+    assert (row["Caught?"], row["Yards"]) == (1, 8)
+
+
+def test_sack_credits_the_pass_rusher(processed_game):
+    rush = pd.read_csv("pass_rush_success_rate.csv")
+    sack = rush[rush["Play Index"] == 4]
+    assert sack[sack["Pass Rush Success"] == 1]["Defender Name"].tolist() == ["L.Moss"]
+    assert set(sack["Defender Name"]) == {"L.Moss", "A.Rubio", "N.Ogle", "R.Scott"}
+
+
+@pytest.mark.xfail(strict=True, reason="Open item 3: dropped passes are not credited to a defender")
+def test_dropped_pass_is_credited_to_a_defender(processed_game):
+    assert len(_pass_defense()) >= 3  # the completion, the drop and the Buzz play
+
+
+def test_buzz_modifier_uses_the_coverage_it_follows(processed_game):
+    # "Cover-1, Buzz" is Cover-1 with FOF8's Buzz modifier: the X is the RCB's man.
+    buzz = _pass_defense()
+    buzz = buzz[buzz["Formation"].str.contains("Buzz")]
+    assert len(buzz) == 1
+    row = buzz.iloc[0]
+    assert (row["Player Name"], row["Position"], row["Coverage"]) == ("K.Ward", "RCB", "Man-to-Man")
+    assert (row["Caught?"], row["Yards"]) == (1, 0)  # completed for no gain
+
+
+def test_pass_defense_summary(processed_game):
+    summary = open("pass_def_pivot_summary.csv", encoding="utf-8").read().split("\n\n")
+    assert summary[0].startswith("Pivot Table - Pass Defense Per Defender")
+    assert summary[1].startswith("Pivot Table - Pass Defense Per Coverage")
+    per_defender = summary[0].splitlines()
+    assert per_defender[1] == ("Defender Name,Targets,Completions Allowed,Yards Allowed,"
+                               "Completion Rate Allowed,Yards Per Target")
+    # K.Ward was the primary defender on both completions: 8 yards and 0 yards.
+    assert per_defender[2] == "K.Ward,2,2,8,1.0,4.0"
+    assert "Cover-1, Buzz,1,1,0,1.0,0.0" in summary[1] or '"Cover-1, Buzz",1,1,0,1.0,0.0' in summary[1]

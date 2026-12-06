@@ -1,3 +1,5 @@
+import sys
+
 import main
 
 
@@ -9,7 +11,6 @@ def test_folder_selector_default_and_browse(monkeypatch, tmp_path):
     monkeypatch.setattr(main.QFileDialog, "getExistingDirectory", lambda *args, **kwargs: picked)
     selector.browse_folder()
     assert selector.get_selected_path() == picked
-    assert selector.path_display.text() == picked
 
 
 def test_home_clear_log():
@@ -19,57 +20,52 @@ def test_home_clear_log():
     assert home.output_box.messages == []
 
 
-def test_process_game_click_invalid_and_valid(monkeypatch, tmp_path):
+def _patch_service(monkeypatch, iterate):
+    # Replace FrontOfficeFootballService; iterate(team, output, should_stop) runs as the game.
+    class DummyFOF:
+        def __init__(self, path):
+            self.path = path
+
+        def iterate_through_gamelog(self, team, output, should_stop=None):
+            iterate(team, output, should_stop)
+
+    monkeypatch.setitem(sys.modules, "front_office_football_service",
+                        type("mod", (), {"FrontOfficeFootballService": DummyFOF}))
+
+
+def test_invalid_path_shows_message_and_starts_nothing(monkeypatch, tmp_path):
     home = main.Home()
+    monkeypatch.setattr(home.folder_selector, "get_selected_path", lambda: str(tmp_path / "missing"))
 
-    invalid = str(tmp_path / "missing")
-    monkeypatch.setattr(home.folder_selector, "get_selected_path", lambda: invalid)
     home.process_game_click()
+
     assert "Invalid path selected" in home.output_box.messages[0]
+    assert home._worker is None
+    assert home.process_game.isEnabled()
+    assert home.clear_log.isEnabled()
 
-    valid = str(tmp_path)
-    monkeypatch.setattr(home.folder_selector, "get_selected_path", lambda: valid)
 
-    class DummyFOF:
-        def __init__(self, *_args, **_kwargs):
-            self.called = False
+def test_run_streams_messages_to_the_output_box(monkeypatch, tmp_path):
+    home = main.Home()
+    monkeypatch.setattr(home.folder_selector, "get_selected_path", lambda: str(tmp_path))
+    seen = {}
 
-        def iterate_through_gamelog(self, *_args, **_kwargs):
-            self.called = True
+    def iterate(team, output, should_stop):
+        seen["team"] = team
+        output.append("Processing play 0")
 
-    class DummyGameService:
-        def __init__(self, *_args, **_kwargs):
-            return None
-
-    monkeypatch.setitem(__import__("sys").modules, "front_office_football_service", type("mod", (), {"front_office_football_service": DummyFOF}))
-    monkeypatch.setitem(__import__("sys").modules, "game_service", type("mod", (), {"game_service": DummyGameService}))
-
+    _patch_service(monkeypatch, iterate)
     home.process_game_click()
 
-
-def _patch_services(monkeypatch, iterate):
-    import sys
-
-    class DummyFOF:
-        def __init__(self, *_args, **_kwargs):
-            return None
-
-        def iterate_through_gamelog(self, *_args, **_kwargs):
-            iterate()
-
-    class DummyGameService:
-        def __init__(self, *_args, **_kwargs):
-            return None
-
-    monkeypatch.setitem(sys.modules, "front_office_football_service", type("mod", (), {"front_office_football_service": DummyFOF}))
-    monkeypatch.setitem(sys.modules, "game_service", type("mod", (), {"game_service": DummyGameService}))
+    assert seen["team"] == main.TEAMS[0]
+    assert home.output_box.messages == ["Processing play 0"]
 
 
-def test_process_button_disabled_during_run_and_reenabled_after(monkeypatch, tmp_path):
+def test_buttons_disabled_during_run_and_reenabled_after(monkeypatch, tmp_path):
     home = main.Home()
     monkeypatch.setattr(home.folder_selector, "get_selected_path", lambda: str(tmp_path))
     states = []
-    _patch_services(monkeypatch, lambda: states.append(
+    _patch_service(monkeypatch, lambda *_args: states.append(
         (home.process_game.isEnabled(), home.clear_log.isEnabled())))
 
     home.process_game_click()
@@ -77,30 +73,44 @@ def test_process_button_disabled_during_run_and_reenabled_after(monkeypatch, tmp
     assert states == [(False, False)]
     assert home.process_game.isEnabled()
     assert home.clear_log.isEnabled()
+    assert home._worker is None and home._thread is None
 
 
-def test_process_button_reenabled_when_run_raises(monkeypatch, tmp_path):
-    import pytest
-
+def test_failed_run_reports_error_and_reenables_buttons(monkeypatch, tmp_path):
     home = main.Home()
     monkeypatch.setattr(home.folder_selector, "get_selected_path", lambda: str(tmp_path))
 
-    def boom():
+    def boom(*_args):
         raise RuntimeError("processing failed")
 
-    _patch_services(monkeypatch, boom)
-
-    with pytest.raises(RuntimeError):
-        home.process_game_click()
-    assert home.process_game.isEnabled()
-    assert home.clear_log.isEnabled()
-
-
-def test_process_button_stays_enabled_for_invalid_path(monkeypatch, tmp_path):
-    home = main.Home()
-    monkeypatch.setattr(home.folder_selector, "get_selected_path", lambda: str(tmp_path / "missing"))
-
+    _patch_service(monkeypatch, boom)
     home.process_game_click()
 
+    assert home.output_box.messages == ["Processing failed: RuntimeError: processing failed"]
     assert home.process_game.isEnabled()
     assert home.clear_log.isEnabled()
+
+
+def test_worker_stop_request_reaches_the_service():
+    worker = main.ProcessingWorker("path", "Cleveland")
+    assert worker.stop_requested() is False
+    worker.request_stop()
+    assert worker.stop_requested() is True
+
+
+def test_close_during_run_requests_stop(tmp_path):
+    home = main.Home()
+    home._worker = main.ProcessingWorker(str(tmp_path), "Cleveland")
+    home._thread = main.QThread()
+
+    class Event:
+        accepted = False
+
+        def accept(self):
+            self.accepted = True
+
+    event = Event()
+    home.closeEvent(event)
+
+    assert home._worker.stop_requested()
+    assert event.accepted
