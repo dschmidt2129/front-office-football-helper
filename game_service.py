@@ -37,6 +37,15 @@ def is_pass_coverage(assignment):
     return assignment in PASS_COVERAGE_ASSIGNMENTS or assignment.startswith('Double ')
 
 
+# What a defender did instead of covering, for the Coverage column of a receiver he left
+# uncovered: "Uncovered (LCB blitzed)".
+NOT_COVERING = {'Blitz Passer': 'blitzed', 'Rush Passer': 'rushed', 'Spy on QB': 'spied the QB'}
+
+
+def uncovered(position, assignment):
+    return f"Uncovered ({position} {NOT_COVERING.get(assignment, assignment)})"
+
+
 # How FOF8 words each pass outcome, the word position of the intended receiver's last
 # name in that sentence, and whether a period follows the name. Checked in this order.
 #   "3-10-BUF39 (1Q: 09:31) Erik Styles pass fell incomplete, intended for TE Reuben Doan."
@@ -736,7 +745,13 @@ class GameService:
         if double[2] and not is_pass_coverage(double[2]):
             double = NO_DEFENDER
         if primary[2] and not is_pass_coverage(primary[2]):
-            primary, double = (double, NO_DEFENDER) if double[0] else (NO_DEFENDER, double)
+            if double[0]:
+                primary, double = double, NO_DEFENDER
+            else:
+                # Nobody else had him: record why the receiver was left uncovered.
+                primary = ('', '', uncovered(primary[0], primary[2]))
+                output_widget.append(f"{receiver.coverage_position} {receiver.name} was left uncovered: "
+                                     f"{primary[2]}.")
         double = (double[0] or '', double[1], double[2])
 
         primary, double = promote_deep_zone_on_deep_route(route, primary, double)
@@ -776,7 +791,7 @@ class GameService:
         primary, double = self._credit_coverage(coverage, receiver, defense, formation, output_widget)
 
         pass_defenders = []
-        if primary[0] is not None:
+        if primary[1]:
             pass_defenders.append({
                 "assigned_position": primary[0],
                 "defender_name": primary[1],

@@ -511,7 +511,7 @@ def test_get_pass_defenders_skips_defender_not_in_coverage(
     assert "Chris Kaiafas" not in Path("pass_def_in_game.csv").read_text()
 
 
-def test_get_pass_defenders_spy_with_no_double_leaves_row_blank(
+def test_get_pass_defenders_spy_with_no_double_marks_receiver_uncovered(
     in_temp_cwd, monkeypatch, temp_data_root, output_widget
 ):
     service = _service(temp_data_root, output_widget)
@@ -521,12 +521,40 @@ def test_get_pass_defenders_spy_with_no_double_leaves_row_blank(
     defense = pd.DataFrame([["MLB Chris Kaiafas", "Spy on QB", "90"]])
     play = "A B C D QB pass completed to Alpha Beta Smith for 10 yards"
 
-    service.get_pass_defenders_from_play("43 Under, Regular Personnel, Press-2", play, defense, output_widget, offense)
+    credited = service.get_pass_defenders_from_play(
+        "43 Under, Regular Personnel, Press-2", play, defense, output_widget, offense)
 
+    # Nobody is credited, and the Coverage column says why the receiver was open.
+    assert credited == []
     row = pd.read_csv("pass_def_in_game.csv", keep_default_na=False).iloc[0]
     assert row["Player Name"] == ""
     assert row["Position"] == ""
-    assert row["Coverage"] == ""
+    assert row["Coverage"] == "Uncovered (MLB spied the QB)"
+    assert "Chris Kaiafas" not in Path("pass_def_in_game.csv").read_text()
+
+
+@pytest.mark.parametrize(
+    "assignment, coverage",
+    [
+        ("Blitz Passer", "Uncovered (LCB blitzed)"),
+        ("Rush Passer", "Uncovered (LCB rushed)"),
+    ],
+)
+def test_blitzing_or_rushing_defender_leaves_receiver_uncovered(
+    in_temp_cwd, monkeypatch, temp_data_root, output_widget, assignment, coverage
+):
+    service = _service(temp_data_root, output_widget)
+    monkeypatch.setattr(service, "get_coverage_assignment", lambda *_args, **_kwargs: _Assignment("LCB", None))
+
+    offense = pd.DataFrame([["FORMATION", "113", ""], ["Z(FL) Joe Banks", "Primary, 8 Post (19-26)", ""]])
+    defense = pd.DataFrame([["LCB Kyle Ward", assignment, "70"]])
+    play = "1-10-BUF25 (2Q: 09:00) Ray Dunn pass completed to WR Joe Banks for 30 yards."
+
+    service.get_pass_defenders_from_play("True 34, Nickel Personnel, Press-2", play, defense, output_widget, offense)
+
+    row = pd.read_csv("pass_def_in_game.csv", keep_default_na=False).iloc[0]
+    assert (row["Player Name"], row["Coverage"], row["Yards"]) == ("", coverage, 30)
+    assert f"Z(FL) Joe Banks was left uncovered: {coverage}." in output_widget.messages
 
 
 def test_short_zone_primary_on_deep_route_hands_off_to_deep_zone_double():
