@@ -1,3 +1,5 @@
+import pytest
+
 from front_office_football_service import FrontOfficeFootballService
 
 
@@ -13,7 +15,7 @@ class DummyGameService:
         if index == 1:
             raise IndexError("bad play")
         if index == 2:
-            raise RuntimeError("unexpected")
+            raise KeyError("missing column")
         return {"index": index}
 
     def finalize_receiver_outputs(self, *_args, **_kwargs):
@@ -31,11 +33,24 @@ def test_iterate_through_gamelog_handles_success_and_exceptions(monkeypatch, out
 
     assert "Processing play 0" in output_widget.messages
     assert "Error at play 1: IndexError: bad play" in output_widget.messages
-    assert "Error at play 2: RuntimeError: unexpected" in output_widget.messages
+    assert "Error at play 2: KeyError: 'missing column'" in output_widget.messages
     assert "Processing play 2" in output_widget.messages
     assert output_widget.messages[-1] == "Finished processing all plays."
     assert service.gs.finalized == 1
     assert service.gs.defense_finalized == 1
+
+
+def test_iterate_through_gamelog_lets_unexpected_errors_propagate(monkeypatch, output_widget):
+    # Only malformed-play errors are skipped; anything else is a bug and should stop the run.
+    class BrokenGameService(DummyGameService):
+        def get_player_performance_from_play(self, index, *_args, **_kwargs):
+            raise RuntimeError("unexpected")
+
+    monkeypatch.setattr("front_office_football_service.GameService", BrokenGameService)
+
+    service = FrontOfficeFootballService("path")
+    with pytest.raises(RuntimeError, match="unexpected"):
+        service.iterate_through_gamelog("Cleveland", output_widget)
 
 
 def test_iterate_through_gamelog_stops_when_asked(monkeypatch, output_widget):

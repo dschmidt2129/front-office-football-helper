@@ -19,8 +19,8 @@ class FrontOfficeFootballService:
             output_widget.append(f"Processing play {play_counter}")
             try:
                 self.gs.get_player_performance_from_play(play_counter, team_city, output_widget)
-            except Exception as e:
-                # Skip the problematic play and carry on with the rest of the game.
+            except (ValueError, IndexError, KeyError, AttributeError, TypeError) as e:
+                # A malformed play (bad text or personnel table) is skipped; the rest of the game carries on.
                 output_widget.append(f"Error at play {play_counter}: {type(e).__name__}: {e}")
         self.gs.finalize_receiver_outputs(output_widget)
         self.gs.finalize_defensive_outputs(output_widget)

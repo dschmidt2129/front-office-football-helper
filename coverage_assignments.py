@@ -294,9 +294,7 @@ class Tampa2CoverageAssignment(CoverageAssignments):
                 else:
                     prim_assigned = 'WILB'
             else:
-                if self.off_position == 'V':
-                    prim_assigned = 'WLB'
-                elif 'Regular' in self.def_formation:
+                if self.off_position == 'V' or 'Regular' in self.def_formation:
                     prim_assigned = 'WLB'
                 else:
                     prim_assigned = 'NB'

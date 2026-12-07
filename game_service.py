@@ -6,13 +6,20 @@ from collections import namedtuple
 
 import pandas as pd
 
-from team_service import TeamService
-from settings import league_file, output_path
 from coverage_assignments import (
-    CoverageAssignments, ManCoverageAssignment, Tampa2CoverageAssignment, Cover1Assignment,
-    Cover2Assignment, Cover3SkyAssignment, Cover3CloudAssignment, Cover4Assignment,
-    Press1Assignment, Press2Assignment
+    Cover1Assignment,
+    Cover2Assignment,
+    Cover3CloudAssignment,
+    Cover3SkyAssignment,
+    Cover4Assignment,
+    CoverageAssignments,
+    ManCoverageAssignment,
+    Press1Assignment,
+    Press2Assignment,
+    Tampa2CoverageAssignment,
 )
+from settings import league_file, output_path
+from team_service import TeamService
 
 logger = logging.getLogger(__name__)
 
@@ -491,7 +498,9 @@ class GameService:
             output_widget.append(
                 f"Receiver pivot summary updated in '{summary_csv_file}' (Yards Per Reception and Yards Per Route Run)."
             )
-        except Exception as e:
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            # OSError: reading or writing the CSV. ValueError covers pandas' ParserError and
+            # EmptyDataError. KeyError: an expected column is missing from the report.
             output_widget.append(f"Error creating receiver pivot summary '{summary_csv_file}': {e}")
 
     def write_defensive_pivot_summary(self, pass_rush_csv_file, output_widget):
@@ -546,7 +555,8 @@ class GameService:
             output_widget.append(
                 f"Defensive pivot summary updated in '{summary_csv_file}' (coverage, blitz, and player pass-rush rates)."
             )
-        except Exception as e:
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            # Same failure modes as the receiver summary: CSV I/O, pandas parse errors, missing columns.
             output_widget.append(f"Error creating defensive pivot summary '{summary_csv_file}': {e}")
 
     def write_pass_defense_pivot_summary(self, pass_def_csv_file, output_widget):
@@ -580,7 +590,8 @@ class GameService:
             ])
             output_widget.append(
                 f"Pass defense pivot summary updated in '{summary_csv_file}' (per defender and per coverage).")
-        except Exception as e:
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            # Same failure modes as the receiver summary: CSV I/O, pandas parse errors, missing columns.
             output_widget.append(f"Error creating pass defense pivot summary '{summary_csv_file}': {e}")
 
     def get_coverage_assignment(self, route, position, off_formation, def_formation):
