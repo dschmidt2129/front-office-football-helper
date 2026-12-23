@@ -753,12 +753,12 @@ def test_no_defender_message_when_the_rules_assign_nobody(temp_data_root, output
 @pytest.mark.parametrize(
     "play, rushers",
     [
-        ("1-10-CLE28 (3Q: 14:31) Rodney Hoitink sacked by OLB Sherman Lucier and DE Otis Ashcraft "
-         "for a loss of 7 yards. Lucier ran right past Sedrick Boyd.", ["Sherman Lucier", "Otis Ashcraft"]),
+        (("1-10-CLE28 (3Q: 14:31) Rodney Hoitink sacked by OLB Sherman Lucier and DE Otis Ashcraft "
+          "for a loss of 7 yards. Lucier ran right past Sedrick Boyd."), ["Sherman Lucier", "Otis Ashcraft"]),
         ("2-3-BUF03 (3Q: 11:23) Rodney Hoitink sacked by DT Grady Gottesmann for a loss of 7 yards.",
          ["Grady Gottesmann"]),
-        ("3-10-CLE16 (2Q: 05:02) Josh Allen pass fell incomplete, intended for WR Amir Owens. "
-         "DT A.J. Rubble hurried the quarterback into a bad throw.", ["A.J. Rubble"]),
+        (("3-10-CLE16 (2Q: 05:02) Josh Allen pass fell incomplete, intended for WR Amir Owens. "
+          "DT A.J. Rubble hurried the quarterback into a bad throw."), ["A.J. Rubble"]),
         ("1-10-BUF25 (2Q: 09:00) Ray Dunn pass completed to WR Joe Banks for 8 yards.", []),
     ],
 )

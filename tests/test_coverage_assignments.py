@@ -1,12 +1,12 @@
 import pytest
 
 from coverage_assignments import (
-    CoverageAssignments,
     Cover1Assignment,
     Cover2Assignment,
     Cover3CloudAssignment,
     Cover3SkyAssignment,
     Cover4Assignment,
+    CoverageAssignments,
     ManCoverageAssignment,
     Press1Assignment,
     Press2Assignment,

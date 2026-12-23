@@ -227,7 +227,8 @@ def test_buzz_modifier_uses_the_coverage_it_follows(processed_game):
 
 
 def test_pass_defense_summary(processed_game):
-    summary = open("pass_def_pivot_summary.csv", encoding="utf-8").read().split("\n\n")
+    with open("pass_def_pivot_summary.csv", encoding="utf-8") as f:
+        summary = f.read().split("\n\n")
     assert summary[0].startswith("Pivot Table - Pass Defense Per Defender")
     assert summary[1].startswith("Pivot Table - Pass Defense Per Coverage")
     per_defender = summary[0].splitlines()

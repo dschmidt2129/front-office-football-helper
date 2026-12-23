@@ -3,6 +3,7 @@ import os
 import re
 
 import pandas as pd
+
 from player_service import PlayerService
 from settings import league_data_file
 
