@@ -17,7 +17,7 @@ This application automates the analysis of FOF8 game simulations by:
 - Parses HTML-formatted game logs from FOF8 installations
 - Cleans and filters unwanted plays (penalties, kickoffs, punts, etc.)
 - Caches game data for efficient repeated access
-- Supports real-time UI updates during processing
+- Processes on a background thread and streams progress to the window, which stays responsive
 
 ### 2. **Play Analysis**
 - Extracts player names and actions from play descriptions
@@ -43,11 +43,14 @@ Coverage logic accounts for:
 - Defensive formation types (Regular, Nickel, Dime, 4-3, 3-4)
 - Double-team assignments
 
+FOF8 can add a modifier after the coverage call, as in `43 Under, Regular Personnel, Cover-1, Buzz`. The coverage named before the modifier (here Cover-1) decides the assignments.
+
 ### 4. **Data Integration**
 Leverages FOF8 league data files:
 - **player_information.csv** - Player roster and biographical data
 - **player_record.csv** - Player team assignments and history
 - **team_information.csv** - Team identification and metadata
+- **standings.csv** - Each team's division, used to tell apart the two New York teams and the two Los Angeles teams
 - **lastboxlog.html** - Complete game play-by-play records
 
 ## Application Architecture
@@ -63,17 +66,15 @@ Orchestrates game log parsing and play analysis:
 - Manages offensive and defensive personnel for each play
 
 #### **PlayerService** (`player_service.py`)
-Manages player lookups and roster verification:
-- Caches player information and records
-- Resolves player IDs from first/last name combinations
-- Handles duplicate player names via team filtering
-- Tracks player team assignments
+Loads the player data:
+- Reads `player_information.csv` (names) and `player_record.csv` (each player's team) once and caches them
+- `TeamService` uses both to check which team a player is on
 
 #### **TeamService** (`team_service.py`)
 Handles team-related queries:
-- Maps team names to team IDs
+- Maps team names to team IDs. `team_information.csv` gives only the city, so "New York (Giants)" and "New York (Jets)" (and the two Los Angeles teams) are told apart by conference: the Giants and Rams play in the NC, the Jets and Chargers in the AC, and `standings.csv` says which conference each team id is in
 - Verifies player roster membership
-- Integrates player and team data
+- Shares its `PlayerService`, so the player CSVs are read once
 
 #### **FrontOfficeFootballService** (`front_office_football_service.py`)
 High-level orchestration service:
@@ -105,20 +106,23 @@ Defensive coverage assignment engine:
 - Real-time output logging text box
 - Integrated folder selector component
 
+#### **ProcessingWorker** (`main.py`)
+- Runs the processing on a background thread, so the window stays responsive
+- Sends each progress message to the output box as a Qt signal
+- Closing the window mid-run stops processing after the current play and waits for it to finish
+
 ## Supported Features
 
 ### Receiver Route Types
-Routes are classified by depth and type:
-- **Flat Routes**: Screen, 0-4 yards
-- **Short Routes**: Slant, Curl, Comeback, Out (5-12 yards)
-- **Deep Routes**: Dig, Post, Corner, Fade, Deep In/Out (13+ yards)
-- **Specialized**: Wheel routes, routes beyond 40 yards
+Routes are grouped by depth, as FOF8 names them:
+- **Short Routes**: Screen, Flat (0-4), Dig (0-4), Out (5-8), Slant (5-8), Comeback (9-12), Curl (9-12)
+- **Deep Inside Routes**: Deep In (13-18), Post (19-26)
+- **Deep Outside Routes**: Deep Out (13-18), Corner (19-26), Fade (27-39), Deep Fade (40+), and the Wheel (9-18), which is covered by the deep defender on the receiver's side
 
 ### Offensive Formations
-Represented by formation codes containing:
-- Defensive personnel grouping (e.g., "43", "34")
-- Receiving personnel distribution
-- Weak/Strong side indicators
+The play table gives the offensive formation as a personnel group and a formation, for example `113 Personnel, Weak formation`:
+- The personnel group counts the backs, tight ends and wide receivers on the field (`113` is 1 RB, 1 TE, 3 WR)
+- The formation names the alignment, including which side is strong or weak
 
 ### Defensive Formations
 Tracked formation types:
@@ -140,7 +144,7 @@ Comprehensive position tracking:
 ### CSV Report: `receivers_in_game.csv`
 Generated file containing receiver-level statistics:
 - Player Name
-- Position (X, Y, Z, R, S, U, V, T)
+- Position, as the play table lists it (X(SE), Z(FL), SLOT, TE, RB, FB)
 - Route Priority (Primary, Secondary, Outlet)
 - Route Type
 - Targeted? (Boolean)
@@ -170,7 +174,7 @@ Generated file containing pass-rush attempt level defensive data (one row per de
 - Offensive Formation
 - Blitz (1 if this defender blitzed, else 0)
 - Blitz Occurred (1 if any defender blitzed on the play, else 0)
-- Pass Rush Success (1 if this defender is identified as the pressure defender, else 0)
+- Pass Rush Success (1 if this defender is credited with the sack or hurry, else 0; on a shared sack both defenders get 1)
 
 Pass-rush rows are written only for non-penalty plays or plays with explicitly declined penalties.
 If a play includes `PENALTY` and does not include `declined`, it is treated as an accepted penalty and excluded from `pass_rush_success_rate.csv`.
@@ -190,16 +194,52 @@ Generated summary file containing three pivot-style defensive efficiency tables:
 - Grouped by Defender Name
 - Columns: Total Pass Rush Successes, Number of Pass Plays Rushing, Pass Rush Success Rate
 
+### CSV Report: `pass_def_in_game.csv`
+Generated file with one row per pass the selected team defended (completions, incompletions, interceptions and passes blocked at the line; dropped passes are not included):
+- Player Name and Position - the primary defender credited with the coverage (empty if no defender could be credited)
+- Receiver - the targeted receiver's position code in the coverage rules (X(SE), Z(FL), R/S/V for the 1st/2nd/3rd slot, Y/T/U for the 1st/2nd/3rd tight end, RB, FB)
+- Route
+- Coverage - what the play table shows the primary defender doing (for example `Short Zone`, `Deep Zone`, `Man-to-Man`). When the defender the coverage call names was rushing, blitzing or spying the quarterback and nobody else had the receiver, it says so, for example `Uncovered (LCB blitzed)`, and no defender is credited. A row with no defender and an empty Coverage column means the coverage rules have no assignment for that receiver
+- Formation - the full defensive call
+- Caught? (1 or 0), Yards, YAC
+- DC Position, DC Player Name, DC Coverage - the double coverage defender, if any
+
+The coverage call says who should cover the receiver; the play table says what each defender actually did, and that decides who is credited. A defender who rushed, blitzed or spied the quarterback is never credited. See [COVERAGE_ASSIGNMENTS.md](COVERAGE_ASSIGNMENTS.md) for the rules.
+
+### CSV Report: `pass_def_pivot_summary.csv`
+Generated summary file containing two pass defense tables:
+
+1. Pivot Table - Pass Defense Per Defender
+- Grouped by the credited primary defender
+- Columns: Targets, Completions Allowed, Yards Allowed, Completion Rate Allowed, Yards Per Target
+
+2. Pivot Table - Pass Defense Per Coverage
+- Grouped by the coverage call (for example `Cover-2` or `Cover-1, Buzz`)
+- Same columns
+
+### Report files across runs
+The per-play CSVs (`receivers_in_game.csv`, `pass_rush_success_rate.csv`, `pass_def_in_game.csv`) are appended to on every run and the summaries are rebuilt from everything in them. Processing the same game twice counts it twice; delete the CSVs to start fresh.
+
 ## Installation & Setup
 
 ### Requirements
-- Python 3.x
-- PyQt5
-- pandas
+- Python 3.10 or later
 - Front Office Football 8 installation
+- The packages in `requirements.txt` (PyQt5, pandas, lxml)
+
+```bash
+pip install -r requirements.txt
+```
+
+To run the tests, also install the development packages:
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest
+```
 
 ### Configuration
-Update the league identifier in service files if needed:
+The league to read is set by `LEAGUE_ID` in `settings.py`:
 - Default league ID: `SFL00004`
 - Paths: `leaguedata/SFL00004/` and `leagues/SFL00004/`
 
@@ -222,29 +262,31 @@ Update the league identifier in service files if needed:
 7. Review `receivers_pivot_summary.csv` for receiver efficiency pivot tables
 8. Review `pass_rush_success_rate.csv` for defender-level pass-rush attempts
 9. Review `defensive_pass_rush_pivot_summary.csv` for defensive pass-rush success-rate pivot tables
+10. Review `pass_def_in_game.csv` and `pass_def_pivot_summary.csv` for pass coverage results
 
 ## Technical Implementation Details
 
 ### Error Handling
-- Graceful handling of IndexError exceptions
-- Generic exception catching for unexpected errors
-- Detailed error logging to UI output widget
-- Play skipping without interrupting batch processing
+- A play that fails to parse is reported in the output log as `Error at play N: <error>` and skipped; the rest of the game is still processed
+- A pass outcome the parser does not recognise is reported and not recorded
+- A failure outside the play loop is reported as `Processing failed: <error>`, and the buttons are re-enabled
 
 ### Performance Optimizations
 - Single-pass HTML table parsing and caching
 - DataFrame caching for player/team lookups
-- Avoided redundant file I/O operations
-- Real-time UI updates via `QApplication.processEvents()`
+- Summary files are built once, after the last play
+- Real-time UI updates: processing runs on a background thread (`ProcessingWorker`) and sends each message to the window as a Qt signal, so the processing modules do not depend on Qt
 
 ### Data Filtering
 Automatically removes non-standard plays:
 - Kicks (field goals, extra points, kickoffs)
 - Punts
-- Penalty plays
-- Special situations (coin tosses, time-outs, false starts)
+- Pre-snap penalties (lines that are only a penalty, such as a false start)
+- Special situations (coin tosses, time-outs, kneel-downs, spikes)
 - Two-point conversion attempts
 - Game start/end markers
+
+A play with an accepted penalty stays in the log, but none of its receiver, coverage or pass rush results are recorded. A play whose penalty was declined is recorded normally.
 
 ## File Structure
 
@@ -256,10 +298,16 @@ front-office-football-helper/
 ├── team_service.py                   # Team queries and roster verification
 ├── front_office_football_service.py  # High-level orchestration
 ├── coverage_assignments.py           # Defensive coverage scheme logic
+├── settings.py                       # League id and report location
+├── requirements.txt                  # Runtime packages
+├── requirements-dev.txt              # Test and build packages
+├── tests/                            # pytest suite
 ├── receivers_in_game.csv             # Generated report (output)
 ├── receivers_pivot_summary.csv       # Generated report (output)
 ├── pass_rush_success_rate.csv        # Generated report (output)
 ├── defensive_pass_rush_pivot_summary.csv # Generated report (output)
+├── pass_def_in_game.csv              # Generated report (output)
+├── pass_def_pivot_summary.csv        # Generated report (output)
 └── build/                            # Build output directory
 ```
 
@@ -277,7 +325,7 @@ front-office-football-helper/
 
 - Faulthandler is enabled for debugging assistance
 - All service classes implement data caching for performance
-- UI updates are throttled to prevent freezing during batch operations
+- Processing runs on a background thread, so the window never freezes during a run
 - Coverage logic accounts for 10+ formation variations per scheme
 - Team roster validation prevents cross-team player name conflicts
 

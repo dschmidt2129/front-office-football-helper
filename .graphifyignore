@@ -1,0 +1,19 @@
+# graphify exclusions (gitignore syntax). Applied on top of .gitignore.
+
+# graphify's own output
+graphify-out/
+
+# Claude Code agent config and notes, not project code
+.claude/
+CLAUDE.md
+
+# Generated report CSVs written by game_service at run time
+*.csv
+
+# Build and coverage artifacts
+dist/
+.coverage
+
+# Fake PyQt5 widgets for tests: they split into ~10 tiny, isolated communities.
+# Real test files stay in, so test->code edges are kept.
+tests/conftest.py
