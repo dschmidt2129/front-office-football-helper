@@ -5,6 +5,8 @@ kickoff, quarter breaks, pre-snap penalties) follow the layout of a real FOF8 bo
 the names are made up. The other tests use short stand-in strings, so these are the
 ones that check the parsing against what the game actually writes.
 """
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
@@ -192,6 +194,17 @@ def test_our_pass_plays_record_receivers(processed_game):
     stone = targeted.iloc[0]
     assert (stone["Caught?"], stone["Yards"], stone["YAC"], stone["Passer"]) == (1, 12, 5, "Ortiz")
     assert targeted.iloc[1]["Caught?"] == 0
+    assert receivers.columns.get_loc("Offensive Formation") == receivers.columns.get_loc("Route") + 1
+    assert set(receivers["Offensive Formation"]) == {"113 Personnel, Weak formation"}
+
+
+def test_receiver_summary_has_yards_per_formation(processed_game):
+    summary = Path("receivers_pivot_summary.csv").read_text(encoding="utf-8")
+    # One 12-yard completion and one incompletion, both from the same formation.
+    assert summary.split("Pivot Table - Yards Per Formation\n")[1].splitlines() == [
+        "Offensive Formation,Total Receiving Yards,Total Targets,Yards Per Target",
+        '"113 Personnel, Weak formation",12,2,6.0',
+    ]
 
 
 def test_opponent_completion_credits_the_covering_defender(processed_game):

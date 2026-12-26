@@ -287,7 +287,7 @@ def test_get_receivers_from_play_and_pivot(in_temp_cwd, temp_data_root, output_w
     )
     play = "A B C D QB pass completed to Alpha Beta Smith for 15 yards"
 
-    rows = service.get_receivers_from_play(play, offense, output_widget)
+    rows = service.get_receivers_from_play(play, offense, "131", output_widget)
 
     assert rows
     assert Path("receivers_in_game.csv").exists()

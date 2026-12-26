@@ -147,6 +147,7 @@ Generated file containing receiver-level statistics:
 - Position, as the play table lists it (X(SE), Z(FL), SLOT, TE, RB, FB)
 - Route Priority (Primary, Secondary, Outlet)
 - Route Type
+- Offensive Formation
 - Targeted? (Boolean)
 - Caught? (Boolean)
 - Receiving Yards
@@ -154,7 +155,7 @@ Generated file containing receiver-level statistics:
 - Passer Name
 
 ### CSV Report: `receivers_pivot_summary.csv`
-Generated summary file containing two pivot-style receiver efficiency tables:
+Generated summary file containing three pivot-style receiver efficiency tables:
 
 1. Pivot Table - Yards Per Reception
 - Grouped by Player Name
@@ -163,6 +164,10 @@ Generated summary file containing two pivot-style receiver efficiency tables:
 2. Pivot Table - Yards Per Route Run
 - Grouped by Player Name
 - Columns: Total Receiving Yards, Total Routes Run, Yards Per Route Run
+
+3. Pivot Table - Yards Per Formation
+- Grouped by Offensive Formation
+- Columns: Total Receiving Yards, Total Targets, Yards Per Target
 
 ### CSV Report: `pass_rush_success_rate.csv`
 Generated file containing pass-rush attempt level defensive data (one row per defender rushing on a qualifying pass play):

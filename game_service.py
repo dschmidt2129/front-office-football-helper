@@ -26,8 +26,8 @@ logger = logging.getLogger(__name__)
 # CSV reports are written as UTF-8 so pandas (which reads UTF-8) can read them back.
 CSV_ENCODING = 'utf-8'
 
-RECEIVER_HEADER = ['Player Name', 'Position', 'Route Priority', 'Route', 'Targeted?', 'Caught?',
-                   'Yards', 'YAC', 'Passer']
+RECEIVER_HEADER = ['Player Name', 'Position', 'Route Priority', 'Route', 'Offensive Formation',
+                   'Targeted?', 'Caught?', 'Yards', 'YAC', 'Passer']
 PASS_RUSH_HEADER = ['Play Index', 'Defender Name', 'Defender Position', 'Defense Coverage',
                     'Formation/Coverage', 'Offensive Formation', 'Blitz', 'Blitz Occurred',
                     'Pass Rush Success']
@@ -364,12 +364,14 @@ class GameService:
         if offensive_play_personnel is None or offensive_play_personnel.shape[0] == 0:
             output_widget.append(f"No offensive play personnel found at index {index}")
             return None
-        output_widget.append('Formation : ' + str(offensive_play_personnel.iloc[0, 1]))
+        offensive_formation = str(offensive_play_personnel.iloc[0, 1]).strip()
+        output_widget.append('Formation : ' + offensive_formation)
         offensive_play_personnel = offensive_play_personnel.drop(index=0)
         if accepted_penalty:
             output_widget.append("Skipping receiver tracking due to accepted penalty on the play.")
         elif 'pass' in play_result:
-            receivers_in_play = self.get_receivers_from_play(play_result, offensive_play_personnel, output_widget)
+            receivers_in_play = self.get_receivers_from_play(
+                play_result, offensive_play_personnel, offensive_formation, output_widget)
             output_widget.append(str(receivers_in_play))
         return offensive_play_personnel
 
@@ -420,7 +422,7 @@ class GameService:
         except OSError as e:
             output_widget.append(f"Error writing to CSV file '{csv_file}': {e}")
 
-    def get_receivers_from_play(self, play_result, offensive_play_personnel, output_widget):
+    def get_receivers_from_play(self, play_result, offensive_play_personnel, offensive_formation, output_widget):
         play_result = strip_penalty(play_result)
         passer = play_result.split(' ')[4]
         intended_receiver_last_name = parse_intended_receiver(play_result)
@@ -436,7 +438,7 @@ class GameService:
                     caught = 1
                     rec_yards, yards_after_catch = parse_completion(play_result)
             rows.append([receiver.name, receiver.position, receiver.priority, receiver.route,
-                         targeted, caught, rec_yards, yards_after_catch, passer])
+                         offensive_formation, targeted, caught, rec_yards, yards_after_catch, passer])
         self._append_csv(self.receivers_csv_file, RECEIVER_HEADER, rows, output_widget, "Receiver data")
         return rows
 
@@ -470,7 +472,7 @@ class GameService:
             receivers_df = self._read_report(receivers_csv_file, "pivot summary", output_widget)
             if receivers_df is None:
                 return
-            for column in ('Yards', 'Caught?'):
+            for column in ('Yards', 'Caught?', 'Targeted?'):
                 receivers_df[column] = pd.to_numeric(receivers_df[column], errors='coerce').fillna(0)
 
             # Pivot 1: yards per reception by receiver.
@@ -491,12 +493,24 @@ class GameService:
                 yprr_pivot, 'Total Receiving Yards', 'Total Routes Run', 2)
             yprr_pivot = yprr_pivot[['Player Name', 'Total Receiving Yards', 'Total Routes Run', 'Yards Per Route Run']]
 
+            # Pivot 3: yards by offensive formation.
+            formation_pivot = pd.pivot_table(receivers_df, index=['Offensive Formation'],
+                                             values=['Yards', 'Targeted?'], aggfunc='sum', fill_value=0).reset_index()
+            formation_pivot = formation_pivot[['Offensive Formation', 'Yards', 'Targeted?']].rename(columns={
+                'Yards': 'Total Receiving Yards',
+                'Targeted?': 'Total Targets'
+            })
+            formation_pivot['Yards Per Target'] = ratio_column(
+                formation_pivot, 'Total Receiving Yards', 'Total Targets', 2)
+
             write_tables(summary_csv_file, [
                 ('Pivot Table - Yards Per Reception', ypr_pivot),
                 ('Pivot Table - Yards Per Route Run', yprr_pivot),
+                ('Pivot Table - Yards Per Formation', formation_pivot),
             ])
             output_widget.append(
-                f"Receiver pivot summary updated in '{summary_csv_file}' (Yards Per Reception and Yards Per Route Run)."
+                f"Receiver pivot summary updated in '{summary_csv_file}' "
+                "(Yards Per Reception, Yards Per Route Run and Yards Per Formation)."
             )
         except (OSError, ValueError, KeyError, TypeError) as e:
             # OSError: reading or writing the CSV. ValueError covers pandas' ParserError and
