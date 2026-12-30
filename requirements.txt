@@ -3,4 +3,4 @@
 PyQt5>=5.15
 pandas>=3.0
 # pandas.read_html needs an HTML parser to read lastboxlog.html.
-lxml>=6.0
+lxml>=6.2.1
