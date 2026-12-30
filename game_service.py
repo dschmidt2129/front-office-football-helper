@@ -38,12 +38,13 @@ PASS_DEF_HEADER = ['Player Name', 'Position', 'Receiver', 'Route', 'Coverage', '
 
 # Play-table assignments in which a defender covers a receiver. Any other assignment
 # (Rush Passer, Blitz Passer, Spy on QB) means he was not covering anyone, so he is never
-# credited with the defense of a pass. Explicit doubles ("Double X(SE)", ...) also count.
+# credited with the defense of a pass. A defender on a double ("Double X(SE)", ...) left the
+# coverage rules: he only counts as the double on the receiver he doubled.
 PASS_COVERAGE_ASSIGNMENTS = ('Short Zone', 'Deep Zone', 'Man-to-Man', 'Bump and Run')
 
 
 def is_pass_coverage(assignment):
-    return assignment in PASS_COVERAGE_ASSIGNMENTS or assignment.startswith('Double ')
+    return assignment in PASS_COVERAGE_ASSIGNMENTS
 
 
 # What a defender did instead of covering, for the Coverage column of a receiver he left
@@ -780,14 +781,17 @@ class GameService:
         if doub_position is not None and explicit_double is None:
             double = self._defender_at(defense, doub_position) or double
 
-        if double[1] and double[1] == primary[1]:
+        if double[1] and double[1] == primary[1] and explicit_double is None:
             double = NO_DEFENDER
 
-        # A defender who rushed, blitzed or spied the QB was not covering, so he gets no credit.
-        if double[2] and not is_pass_coverage(double[2]):
+        # A defender who rushed, blitzed, spied the QB or doubled another receiver was not
+        # covering this one, so he gets no credit.
+        if double[2] and explicit_double is None and not is_pass_coverage(double[2]):
             double = NO_DEFENDER
         if primary[2] and not is_pass_coverage(primary[2]):
-            if double[0]:
+            if explicit_double is not None:
+                primary = ('', '', double[2])  # only the double team had him
+            elif double[0]:
                 primary, double = double, NO_DEFENDER
             else:
                 # Nobody else had him: record why the receiver was left uncovered.

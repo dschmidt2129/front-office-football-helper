@@ -204,12 +204,12 @@ Generated file with one row per pass the selected team defended (completions, in
 - Player Name and Position - the primary defender credited with the coverage (empty if no defender could be credited)
 - Receiver - the targeted receiver's position code in the coverage rules (X(SE), Z(FL), R/S/V for the 1st/2nd/3rd slot, Y/T/U for the 1st/2nd/3rd tight end, RB, FB)
 - Route
-- Coverage - what the play table shows the primary defender doing (for example `Short Zone`, `Deep Zone`, `Man-to-Man`). When the defender the coverage call names was rushing, blitzing or spying the quarterback and nobody else had the receiver, it says so, for example `Uncovered (LCB blitzed)`, and no defender is credited. A row with no defender and an empty Coverage column means the coverage rules have no assignment for that receiver
+- Coverage - what the play table shows the primary defender doing (for example `Short Zone`, `Deep Zone`, `Man-to-Man`). When the defender the coverage call names was rushing, blitzing, spying the quarterback or doubling another receiver and nobody else had the receiver, it says so, for example `Uncovered (LCB blitzed)` or `Uncovered (NB Double X(SE))`, and no defender is credited. `Double Coverage Receiver` with no primary defender means only the double coverage defender had him. A row with no defender and an empty Coverage column means the coverage rules have no assignment for that receiver
 - Formation - the full defensive call
 - Caught? (1 or 0), Yards, YAC
 - DC Position, DC Player Name, DC Coverage - the double coverage defender, if any
 
-The coverage call says who should cover the receiver; the play table says what each defender actually did, and that decides who is credited. A defender who rushed, blitzed or spied the quarterback is never credited. See [COVERAGE_ASSIGNMENTS.md](COVERAGE_ASSIGNMENTS.md) for the rules.
+The coverage call says who should cover the receiver; the play table says what each defender actually did, and that decides who is credited. A defender who rushed, blitzed or spied the quarterback is never credited. A defender the play table shows on a double (`Double X(SE)`) is only recorded as the double coverage defender, and only on the receiver he doubled. See [COVERAGE_ASSIGNMENTS.md](COVERAGE_ASSIGNMENTS.md) for the rules.
 
 ### CSV Report: `pass_def_pivot_summary.csv`
 Generated summary file containing two pass defense tables:

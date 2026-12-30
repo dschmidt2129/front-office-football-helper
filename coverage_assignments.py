@@ -800,7 +800,7 @@ class Cover3SkyAssignment(CoverageAssignments):
     def assign(self):
         prim_assigned = None
         doub_assigned = None
-        if self._is_weak_side_outside():
+        if self._is_weak_side_outside() or self._is_weak_side_slot():
             match self.route:
                 case 'S Screen (S)' | 'F Flat (0-4)' | '1 Out (5-8)' | '3 Comeback (9-12)':
                     if ('Regular' in self.def_formation):
@@ -869,28 +869,6 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'SS'
                         else:
                             prim_assigned = 'SLB'
-                case '5 Deep Out (13-18)' | '7 Corner (19-26)' | '9 Fade (27-39)' | 'W Wheel (9-18)' | 'D Deep Fade (40+)':
-                    prim_assigned = SHELL_DECIDES
-                case '6 Deep In (13-18)' | '8 Post (19-26)':
-                    prim_assigned = 'FS'
-        elif self._is_weak_side_slot():
-            match self.route:
-                case 'S Screen (S)' | 'F Flat (0-4)' | '1 Out (5-8)' | '3 Comeback (9-12)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'WLB'
-                    else:
-                        prim_assigned = 'RCB'
-                case '0 Dig (0-4)' | '2 Slant (5-8)' | '4 Curl (9-12)':
-                    if ('43' in self.def_formation):
-                        if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
-                            prim_assigned = 'MLB'                                        
-                        else:
-                            prim_assigned = 'WLB'                                                                            
-                    elif ('34' in self.def_formation):
-                        if ('Dime' in self.def_formation or 'Nickel' in self.def_formation):
-                            prim_assigned = 'WLB'                                                                     
-                        else:
-                            prim_assigned = 'WILB'
                 case '5 Deep Out (13-18)' | '7 Corner (19-26)' | '9 Fade (27-39)' | 'W Wheel (9-18)' | 'D Deep Fade (40+)':
                     prim_assigned = SHELL_DECIDES
                 case '6 Deep In (13-18)' | '8 Post (19-26)':

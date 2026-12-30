@@ -408,17 +408,45 @@ def test_double_team_labels_from_the_play_table(
     assert (row["DC Player Name"] == "B.Boyer") is doubled
 
 
-def test_defender_is_not_his_own_double_team_partner(in_temp_cwd, temp_data_root, output_widget):
+@pytest.mark.parametrize("te_defender,other,primary,double", [
+    # He doubled somebody else, and nobody else had the tight end.
+    ("Double X(SE)", "Deep Zone", ("", "", "Uncovered (SS Double X(SE))"), ("", "", "")),
+    # He doubled the tight end: the double team columns name him, and he is not also the primary.
+    ("Double TE", "Deep Zone", ("", "", "Double Coverage Receiver"), ("SS", "M.Hale", "Double Coverage Receiver")),
+    # The primary was busy elsewhere: the player doubling the tight end stays the double.
+    ("Double X(SE)", "Double TE", ("", "", "Double Coverage Receiver"), ("FS", "B.Boyer", "Double Coverage Receiver")),
+    ("Blitz Passer", "Double TE", ("", "", "Double Coverage Receiver"), ("FS", "B.Boyer", "Double Coverage Receiver")),
+    # A normal primary is still credited next to the double.
+    ("Man-to-Man", "Double TE", ("SS", "M.Hale", "Man-to-Man"), ("FS", "B.Boyer", "Double Coverage Receiver")),
+])
+def test_doubling_defender_is_only_ever_the_double(
+        in_temp_cwd, temp_data_root, output_widget, te_defender, other, primary, double):
     offense = pd.DataFrame([["OFFENSE", "113 Personnel, I formation", ""], ["TE A.First", "Primary, 1 Out (5-8)", ""]])
-    defense = pd.DataFrame([["SS M.Hale", "Double TE", ""], ["FS B.Boyer", "Deep Zone", ""]])
+    defense = pd.DataFrame([["SS M.Hale", te_defender, ""], ["FS B.Boyer", other, ""]])
 
     GameService(str(temp_data_root)).get_pass_defenders_from_play(
-        "43 Under, Nickel Personnel, Man to Man",
-        CLOCK + "Sam Ortiz pass completed to TE Al First for 8 yards. The quarterback threw into double coverage.",
+        "43 Under, Nickel Personnel, Man to Man", CLOCK + "Sam Ortiz pass completed to TE Al First for 8 yards.",
         defense, output_widget, offense)
 
     row = _pass_defense().iloc[0]
-    assert (row["Player Name"], row["Coverage"], row["DC Player Name"]) == ("M.Hale", "Double TE", "")
+    assert (row["Position"], row["Player Name"], row["Coverage"]) == primary
+    assert (row["DC Position"], row["DC Player Name"], row["DC Coverage"]) == double
+
+
+def test_helper_who_doubled_another_receiver_is_not_a_double(
+        in_temp_cwd, monkeypatch, temp_data_root, output_widget):
+    service = GameService(str(temp_data_root))
+    monkeypatch.setattr(service, "get_coverage_assignment",
+                        lambda *_: type("Rules", (), {"assign": lambda self: ("SS", "FS")})())
+    offense = pd.DataFrame([["OFFENSE", "113 Personnel, I formation", ""], ["TE A.First", "Primary, 1 Out (5-8)", ""]])
+    defense = pd.DataFrame([["SS M.Hale", "Man-to-Man", ""], ["FS B.Boyer", "Double X(SE)", ""]])
+
+    service.get_pass_defenders_from_play(
+        "43 Under, Nickel Personnel, Man to Man", CLOCK + "Sam Ortiz pass completed to TE Al First for 8 yards.",
+        defense, output_widget, offense)
+
+    row = _pass_defense().iloc[0]
+    assert (row["Player Name"], row["DC Player Name"]) == ("M.Hale", "")
 
 
 HOLDING = "PENALTY: G Al Bond of Cleveland was called for Offensive Holding. "
