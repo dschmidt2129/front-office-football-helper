@@ -224,7 +224,7 @@ class ManCoverageAssignment(CoverageAssignments):
             else:
                 if 'Regular' in self.def_formation:
                     prim_assigned = 'WLB'
-                elif 'Nickel' in self.def_formation or 'Dime' in self.def_formation:
+                else:
                     if '023' in self.off_formation:
                         prim_assigned = 'WLB'
                     else:
@@ -426,7 +426,7 @@ class Cover1Assignment(CoverageAssignments):
             elif self.off_position == 'T':
                 if 'Regular' in self.def_formation:
                     prim_assigned = 'WLB'
-                elif 'Nickel' in self.def_formation or 'Dime' in self.def_formation:
+                else:
                     if '023' in self.off_formation:
                         prim_assigned = 'WLB'
                     else:

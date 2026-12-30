@@ -223,7 +223,7 @@ Generated summary file containing two pass defense tables:
 - Same columns
 
 ### Report files across runs
-The per-play CSVs (`receivers_in_game.csv`, `pass_rush_success_rate.csv`, `pass_def_in_game.csv`) are appended to on every run and the summaries are rebuilt from everything in them. Processing the same game twice counts it twice; delete the CSVs to start fresh.
+The per-play CSVs (`receivers_in_game.csv`, `pass_rush_success_rate.csv`, `pass_def_in_game.csv`) are appended to on every run and the summaries are rebuilt from everything in them. `Play Index` restarts in every run; the pass rush summary counts each run's plays separately by their order in the file, so do not sort it. Processing the same game twice counts it twice; delete the CSVs to start fresh.
 
 ## Installation & Setup
 
@@ -272,6 +272,7 @@ The league to read is set by `LEAGUE_ID` in `settings.py`:
 ## Technical Implementation Details
 
 ### Error Handling
+- Nothing is processed or written when the selected team did not play in the last game, when a report CSV is open in Excel, or when a report CSV has different columns than this version writes; the output log says which
 - A play that fails to parse is reported in the output log as `Error at play N: <error>` and skipped; the rest of the game is still processed
 - A pass outcome the parser does not recognise is reported and not recorded
 - A failure outside the play loop is reported as `Processing failed: <error>`, and the buttons are re-enabled

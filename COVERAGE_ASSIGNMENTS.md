@@ -87,8 +87,8 @@ Route does not affect the primary assignment. It only matters indirectly if the 
 | Any                              | `S`                                                                      | DB               | None            |
 | Any                              | `Y` in `014t`                                                            | SS               | None            |
 | Regular                          | `T` in `023`, `122`, or `131`                                            | WLB              | None            |
-| Nickel or Dime                   | `T` in `023`                                                             | WLB              | None            |
-| Nickel or Dime                   | `T` in `122` or `131`                                                    | NB               | None            |
+| Non-Regular                      | `T` in `023`                                                             | WLB              | None            |
+| Non-Regular                      | `T` in `122` or `131`                                                    | NB               | None            |
 | Any                              | `Y` in `014`, `113`, `122`, `221`, `113t`, `131`, `212`, `230`, or `023` | SS               | None            |
 | `43` front                       | `RB`                                                                     | MLB              | None            |
 | Non-`43` front, Weak offense     | `RB`                                                                     | WILB             | None            |

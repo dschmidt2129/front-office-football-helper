@@ -401,17 +401,6 @@ def test_write_defensive_pivot_summary_creates_three_tables(in_temp_cwd, temp_da
                 "Pass Rush Success": 0,
             },
             {
-                "Play Index": 11,
-                "Defender Name": "Carl Edge",
-                "Defender Position": "DE",
-                "Defense Coverage": "Rush Passer",
-                "Formation/Coverage": "Cover-2",
-                "Offensive Formation": "112",
-                "Blitz": 0,
-                "Blitz Occurred": 0,
-                "Pass Rush Success": 1,
-            },
-            {
                 "Play Index": 10,
                 "Defender Name": "John Doe",
                 "Defender Position": "LCB",
@@ -421,6 +410,17 @@ def test_write_defensive_pivot_summary_creates_three_tables(in_temp_cwd, temp_da
                 "Blitz": 0,
                 "Blitz Occurred": 1,
                 "Pass Rush Success": 0,
+            },
+            {
+                "Play Index": 11,
+                "Defender Name": "Carl Edge",
+                "Defender Position": "DE",
+                "Defense Coverage": "Rush Passer",
+                "Formation/Coverage": "Cover-2",
+                "Offensive Formation": "112",
+                "Blitz": 0,
+                "Blitz Occurred": 0,
+                "Pass Rush Success": 1,
             },
         ]
     ).to_csv("pass_rush_success_rate.csv", index=False)

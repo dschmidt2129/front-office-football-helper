@@ -11,6 +11,17 @@ class FrontOfficeFootballService:
         output_widget only needs an append(text) method. should_stop, if given, is checked
         before each play; returning True ends the run early (the summaries are still written).
         """
+        # Every play not by this team counts as its defense, so a team that was not in the
+        # game would be given both teams' plays.
+        if not self.gs.team_played(team_city):
+            output_widget.append(
+                f"Nothing was processed: {team_city} did not play in the last game, or the exported "
+                "player files are out of date.")
+            return
+        problem = self.gs.report_problem()
+        if problem:
+            output_widget.append(f"Nothing was processed: {problem}")
+            return
         play_results = self.gs.get_clean_game_result(output_widget)
         for play_counter in range(len(play_results)):
             if should_stop is not None and should_stop():

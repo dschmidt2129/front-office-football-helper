@@ -273,3 +273,19 @@ def test_cover3sky_assignment_returns_without_double():
 def test_cover3cloud_weak_rb_flat_uses_defensive_formation(def_form, expected):
     result = Cover3CloudAssignment("F Flat (0-4)", "RB", "Weak", def_form).assign()
     assert result == (expected, None)
+
+
+@pytest.mark.parametrize("cls", [ManCoverageAssignment, Cover1Assignment, Press1Assignment], ids=lambda c: c.__name__)
+@pytest.mark.parametrize(
+    "front,off_form,expected",
+    [
+        ("43 Under", "122 Personnel, I formation", "SLB"),
+        ("43 Under", "131 Personnel, I formation", "SLB"),
+        ("43 Under", "023 Personnel, I formation", "WLB"),
+        ("34 Eagle", "122 Personnel, I formation", "WILB"),
+        ("34 Eagle", "023 Personnel, I formation", "WLB"),
+    ],
+)
+def test_second_tight_end_is_covered_in_goal_line(cls, front, off_form, expected):
+    def_form = f"{front}, Goal Line Personnel"
+    assert cls("F Flat (0-4)", "T", off_form, def_form).assign() == (expected, None)

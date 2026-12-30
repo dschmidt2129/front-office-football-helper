@@ -18,6 +18,12 @@ class DummyGameService:
             raise KeyError("missing column")
         return {"index": index}
 
+    def team_played(self, *_args, **_kwargs):
+        return True
+
+    def report_problem(self):
+        return None
+
     def finalize_receiver_outputs(self, *_args, **_kwargs):
         self.finalized = getattr(self, "finalized", 0) + 1
 

@@ -31,6 +31,8 @@ RECEIVER_HEADER = ['Player Name', 'Position', 'Route Priority', 'Route', 'Offens
 PASS_RUSH_HEADER = ['Play Index', 'Defender Name', 'Defender Position', 'Defense Coverage',
                     'Formation/Coverage', 'Offensive Formation', 'Blitz', 'Blitz Occurred',
                     'Pass Rush Success']
+SUMMARY_FILES = ('receivers_pivot_summary.csv', 'defensive_pass_rush_pivot_summary.csv',
+                 'pass_def_pivot_summary.csv')
 PASS_DEF_HEADER = ['Player Name', 'Position', 'Receiver', 'Route', 'Coverage', 'Formation',
                    'Caught?', 'Yards', 'YAC', 'DC Position', 'DC Player Name', 'DC Coverage']
 
@@ -53,18 +55,20 @@ def uncovered(position, assignment):
     return f"Uncovered ({position} {NOT_COVERING.get(assignment, assignment)})"
 
 
-# How FOF8 words each pass outcome, the word position of the intended receiver's last
-# name in that sentence, and whether a period follows the name. Checked in this order.
-#   "3-10-BUF39 (1Q: 09:31) Erik Styles pass fell incomplete, intended for TE Reuben Doan."
-#    0          1    2      3    4      5    6    7           8        9   10 11     12
-PASS_OUTCOMES = (
-    ('fell incomplete', 12, True),
-    ('was thrown incomplete', 13, True),
-    ('completed', 10, False),
-    ('was blocked', 15, True),
-    ('was dropped by', 11, True),
-    ('intercepted', 11, False),
-)
+# A last name as the play table ends with it: "Doan", "O'Neill", "Brown" for "St. Brown",
+# "Pittman Jr.", "Griffin III".
+LAST_NAME = r"(?!St\.)[\w'-]{2,}(?: (?:II|III|IV)\b| [JS]r\.)?"
+
+# The intended receiver in every pass outcome. His name ends at "for 12 yards", "and was
+# intercepted" or the end of the sentence; the period of an initial does not end it.
+#   "Erik Styles pass fell incomplete, intended for TE Reuben Doan."
+INTENDED_RECEIVER = re.compile(
+    r"\b(?:completed to|intended for|dropped by) (?:\S+ )*?"
+    rf"({LAST_NAME})(?:(?<=[JS]r\.)|(?= for\b| and was\b|\.(?:\s|$)))")
+PASSER = re.compile(rf"({LAST_NAME}) pass\b")
+
+# The player the play is about, between the game clock and what he did.
+BALL_CARRIER = re.compile(r'\(\w+: \d+:\d+\) (.+?) (?:pass|ran|run|kept|sacked|scrambled|kneels)\b')
 
 # Words that mark a dropback, for pass rush tracking.
 PASS_RUSH_PHRASES = (
@@ -91,12 +95,8 @@ def strip_penalty(play_result):
 
 def parse_intended_receiver(play_result):
     # The intended receiver's last name, or None for a pass outcome this does not know.
-    words = play_result.split(' ')
-    for phrase, position, trailing_period in PASS_OUTCOMES:
-        if phrase in play_result:
-            name = words[position]
-            return name[:-1] if trailing_period else name
-    return None
+    receiver = INTENDED_RECEIVER.search(play_result)
+    return receiver.group(1) if receiver else None
 
 
 def parse_completion(play_result):
@@ -309,15 +309,46 @@ class GameService:
             return None
 
     def get_player_name_from_play(self, play):
-        # look for "Firstname Lastname pass" / "Firstname Lastname ran" / ...
-        m = re.search(r'([A-Z][a-z]+ [A-Z][a-z]+) (?:pass|ran|run|sacked|scrambled|kneels)', play)
-        if m:
-            return m.group(1)
-        # fallback to the old split-based approach
+        ball_carrier = BALL_CARRIER.search(play)
+        if ball_carrier:
+            return ball_carrier.group(1)
+        # Any other wording: the two words after the down and the clock.
         parts = play.split()
         if len(parts) >= 5:
             return parts[3] + ' ' + parts[4]
         return ''
+
+    def team_played(self, team_name):
+        # Whether the final score names this team's city and any play belongs to a player on
+        # its roster. The roster alone is not enough: players on other teams share names.
+        # Reads the unfiltered log, so it can run before the unwanted plays are removed.
+        rows = [str(row) for row in self.get_game_result()[0][0]]
+        final_score = next((row for row in rows if 'Final Score' in row), team_name)
+        return team_name.split(' (')[0] in final_score and any(
+            self.ts.check_if_in_roster(
+                self.get_player_name_from_play(row.replace('Play-Action. ', '')), team_name)
+            for row in rows if 'OFFENSE' in row)
+
+    def report_problem(self):
+        """Why the reports cannot be written, or None. Checked before the first play, so a
+        run is added to every report or to none of them."""
+        headers = {
+            self.receivers_csv_file: RECEIVER_HEADER,
+            self.pass_rush_csv_file: PASS_RUSH_HEADER,
+            self.pass_def_csv_file: PASS_DEF_HEADER,
+        }
+        summaries = [output_path(name) for name in SUMMARY_FILES]
+        for csv_file in filter(os.path.isfile, [*headers, *summaries]):
+            try:
+                # Opened for writing, because Excel locks a file it has open against that.
+                with open(csv_file, 'r+', newline='', encoding='utf-8-sig', errors='replace') as csvfile:
+                    header = next(csv.reader(csvfile), [])
+            except OSError as e:
+                return f"Cannot write to '{csv_file}' ({e.strerror}). Close it if it is open in Excel."
+            if header != headers.get(csv_file, header):
+                return (f"'{csv_file}' has different columns than this version writes. "
+                        "Move or rename it so a new one can be started.")
+        return None
 
     def get_play_result(self, index, output_widget):
         # returns the play result from the cached cleaned game log
@@ -424,11 +455,11 @@ class GameService:
 
     def get_receivers_from_play(self, play_result, offensive_play_personnel, offensive_formation, output_widget):
         play_result = strip_penalty(play_result)
-        passer = play_result.split(' ')[4]
         intended_receiver_last_name = parse_intended_receiver(play_result)
         if intended_receiver_last_name is None:
             output_widget.append(f"Unrecognized pass outcome, receivers not recorded: {play_result}")
             return []
+        passer = PASSER.search(play_result).group(1)
         rows = []
         for receiver in receivers_in_play(offensive_play_personnel):
             targeted = caught = rec_yards = yards_after_catch = 0
@@ -536,6 +567,12 @@ class GameService:
                 )
             else:
                 pass_rush_df['_PlayKey'] = pass_rush_df.index
+
+            # Play Index restarts in every run and runs are appended in order, so a drop marks
+            # the next run. shortcut: a run stopped early is joined to the next one if that one
+            # starts at a higher index; a Run column would fix it but changes the file's columns.
+            run = (pass_rush_df['_PlayKey'].diff() < 0).cumsum()
+            pass_rush_df['_PlayKey'] = run.astype(str) + '-' + pass_rush_df['_PlayKey'].astype(str)
 
             # Pivot 1: pass rush success rate by coverage shell/formation, one row per play.
             coverage_plays_df = pass_rush_df.groupby(
@@ -725,7 +762,8 @@ class GameService:
         return position, str(row['Player'].iloc[0]), str(row['Assignment'].iloc[0])
 
     def _explicit_double(self, defense, receiver_position):
-        # A defender the play table assigns to double this receiver, e.g. "Double X(SE)".
+        # A defender the play table assigns to double this receiver, by the table's own position
+        # name: "Double X(SE)", "Double SLOT", "Double TE".
         label = f"Double {receiver_position}"
         row = defense[defense['Assignment'] == label]
         if row.empty:
@@ -735,7 +773,7 @@ class GameService:
         # Recorded as a double team on the receiver, whichever receiver it is.
         return str(row['Position'].iloc[0]), str(row['Player'].iloc[0]), 'Double Coverage Receiver'
 
-    def _credit_coverage(self, coverage, receiver, defense, formation, output_widget):
+    def _credit_coverage(self, coverage, receiver, defense, formation, output_widget, play_result=''):
         """The (position, name, coverage type) of the primary defender and the double on
         this receiver. The coverage call says who should cover him; the play table says
         what each defender actually did, and that decides who gets the credit."""
@@ -743,7 +781,11 @@ class GameService:
         prim_position, doub_position = coverage.assign() if coverage else (None, None)
         double = (doub_position, '', '')
 
-        explicit_double = self._explicit_double(defense, receiver.coverage_position)
+        # With two tight ends or slots the label fits both, but the play text says when the
+        # targeted receiver is not the one who was doubled.
+        explicit_double = None
+        if 'away from the double coverage' not in play_result:
+            explicit_double = self._explicit_double(defense, receiver.position)
         if explicit_double is not None:
             double = explicit_double
             output_widget.append(
@@ -765,6 +807,9 @@ class GameService:
             primary = (prim_position, '', '')
         if doub_position is not None and explicit_double is None:
             double = self._defender_at(defense, doub_position) or double
+
+        if double[1] and double[1] == primary[1]:
+            double = NO_DEFENDER
 
         # A defender who rushed, blitzed or spied the QB was not covering, so he gets no credit.
         if double[2] and not is_pass_coverage(double[2]):
@@ -813,7 +858,8 @@ class GameService:
             return []
 
         coverage = self.get_coverage_assignment(receiver.route, receiver.coverage_position, off_formation, formation)
-        primary, double = self._credit_coverage(coverage, receiver, defense, formation, output_widget)
+        primary, double = self._credit_coverage(
+            coverage, receiver, defense, formation, output_widget, play_result)
 
         pass_defenders = []
         if primary[1]:

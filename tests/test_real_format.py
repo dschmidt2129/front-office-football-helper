@@ -11,7 +11,12 @@ import pandas as pd
 import pytest
 
 from front_office_football_service import FrontOfficeFootballService
-from game_service import coverage_call, parse_completion, parse_intended_receiver
+from game_service import (
+    GameService,
+    coverage_call,
+    parse_completion,
+    parse_intended_receiver,
+)
 
 OUR_TEAM = "Cleveland"
 
@@ -120,6 +125,7 @@ GAME = (
     + _play("1-10-BUF40 (3Q: 12:00) Ray Dunn pass completed to WR Joe Banks for no gain.",
             "113 Personnel, Weak formation", "43 Under, Regular Personnel, Cover-1, Buzz", BUF_OFFENSE,
             _defense({"RCB": "Man-to-Man", "LCB": "Man-to-Man"}))
+    + _note("Final Score: Cleveland Browns 17, Buffalo Bills 9")
     + "</TABLE></BODY></HTML>\n"
 )
 
@@ -181,7 +187,7 @@ def test_real_format_sentences_parse():
 
 
 def test_every_play_lines_up_with_its_personnel_table(processed_game):
-    # Seven plays have personnel tables; the six other rows are filtered out.
+    # Seven plays have personnel tables; the other rows are filtered out.
     assert sum(m.startswith("Processing play") for m in processed_game) == 7
     assert not [m for m in processed_game if m.startswith("Error at play")]
 
@@ -250,3 +256,166 @@ def test_pass_defense_summary(processed_game):
     # K.Ward was the primary defender on both completions: 8 yards and 0 yards.
     assert per_defender[2] == "K.Ward,2,2,8,1.0,4.0"
     assert "Cover-1, Buzz,1,1,0,1.0,0.0" in summary[1] or '"Cover-1, Buzz",1,1,0,1.0,0.0' in summary[1]
+
+
+def _snapshot():
+    return {path.name: path.read_text(encoding="utf-8") for path in Path().glob("*.csv")}
+
+
+def _run(base, output_widget, team=OUR_TEAM):
+    FrontOfficeFootballService(str(base)).iterate_through_gamelog(team, output_widget)
+
+
+def test_team_that_did_not_play_writes_nothing(in_temp_cwd, temp_data_root, output_widget):
+    _write_league(temp_data_root)
+    teams = temp_data_root / "leaguedata" / "SFL00004" / "team_information.csv"
+    teams.write_text(teams.read_text() + "0,Arizona\n")
+    # An Arizona player shares his name with Cleveland's quarterback.
+    leaguedata = teams.parent
+    for name, row in (("player_information.csv", "9,Sam,Ortiz\n"), ("player_record.csv", "9,0\n")):
+        with open(leaguedata / name, "a", encoding="utf-8") as f:
+            f.write(row)
+
+    _run(temp_data_root, output_widget, "Arizona")
+
+    assert _snapshot() == {}
+    # The team is checked before any play is filtered, so this is the only message.
+    assert len(output_widget.messages) == 1
+    assert "Arizona did not play" in output_widget.messages[0]
+
+
+def test_second_run_is_appended_and_its_plays_counted_separately(processed_game, temp_data_root, output_widget):
+    first = _snapshot()
+
+    _run(temp_data_root, output_widget)
+
+    second = _snapshot()
+    for name in ("receivers_in_game.csv", "pass_rush_success_rate.csv", "pass_def_in_game.csv"):
+        header, rows = first[name].split("\n", 1)
+        assert second[name] == header + "\n" + rows + rows
+    # Play 4 was the sack, plays 3, 5 and 6 were not: 1 of 4 per run.
+    assert "No,1,4,0.25" in first["defensive_pass_rush_pivot_summary.csv"]
+    assert "No,2,8,0.25" in second["defensive_pass_rush_pivot_summary.csv"]
+    assert "L.Moss,2,8,0.25" in second["defensive_pass_rush_pivot_summary.csv"]
+
+
+@pytest.mark.parametrize("name", ["pass_rush_success_rate.csv", "pass_def_pivot_summary.csv"])
+def test_locked_report_stops_the_run_before_anything_is_written(
+        processed_game, temp_data_root, output_widget, name):
+    before = _snapshot()
+    Path(name).chmod(0o444)  # refuses writes, as Windows does while Excel has the file open
+    try:
+        _run(temp_data_root, output_widget)
+    finally:
+        Path(name).chmod(0o644)
+
+    assert _snapshot() == before
+    assert name in output_widget.messages[-1]
+    assert "Close" in output_widget.messages[-1]
+
+
+def test_report_with_old_columns_stops_the_run_before_anything_is_written(
+        in_temp_cwd, temp_data_root, output_widget):
+    _write_league(temp_data_root)
+    Path("receivers_in_game.csv").write_text("Player Name,Position\nA.Price,TE\n", encoding="utf-8")
+    before = _snapshot()
+
+    _run(temp_data_root, output_widget)
+
+    assert _snapshot() == before
+    assert "receivers_in_game.csv" in output_widget.messages[-1]
+    assert "different columns" in output_widget.messages[-1]
+
+
+def test_report_saved_by_excel_with_a_byte_order_mark_is_accepted(processed_game, temp_data_root, output_widget):
+    report = Path("receivers_in_game.csv")
+    report.write_text(report.read_text(encoding="utf-8"), encoding="utf-8-sig")
+
+    _run(temp_data_root, output_widget)
+
+    assert output_widget.messages[-1] == "Finished processing all plays."
+
+
+CLOCK = "1-10-CLE20 (1Q: 11:06) "
+
+
+@pytest.mark.parametrize("name,last_name", [
+    ("K. J. Hill", "Hill"),
+    ("A.J. Rubble", "Rubble"),
+    ("Amon-Ra St. Brown", "Brown"),
+    ("Von der Ahe", "Ahe"),
+    ("Ryan O'Neill", "O'Neill"),
+    ("Mike Pittman Jr.", "Pittman Jr."),
+    ("Bob Griffin III", "Griffin III"),
+])
+@pytest.mark.parametrize("sentence", [
+    "Sam Ortiz pass completed to WR {} for 12 yards. Tackled by CB Kyle Ward.",
+    "Sam Ortiz pass completed to WR {} for no gain.",
+    "Sam Ortiz pass fell incomplete, intended for WR {}. CB Kyle Ward defended the pass.",
+    "Sam Ortiz pass was intended for WR {} and was intercepted by S Brad Boyer at the BUF08.",
+    "Sam Ortiz pass was dropped by WR {}.",
+])
+def test_receiver_names_of_any_shape_parse(sentence, name, last_name):
+    # A name ending in "Jr." is written both with and without a second period.
+    assert parse_intended_receiver(CLOCK + sentence.format(name)) == last_name
+    assert parse_intended_receiver(CLOCK + sentence.format(name).replace("..", ".")) == last_name
+
+
+@pytest.mark.parametrize("name", ["DeAndre Smith", "K. J. Hill", "Jo-Jo O'Neill", "Seth Van Pelt", "Bob Griffin III"])
+@pytest.mark.parametrize("action", [
+    "pass completed to TE Eli Stone for 12 yards.", "ran inside the left guard for 3 yards.",
+    "scrambled for 4 yards.", "sacked by DE Lou Moss for a loss of 7 yards.",
+])
+def test_ball_carrier_names_of_any_shape_parse(temp_data_root, name, action):
+    assert GameService(str(temp_data_root)).get_player_name_from_play(f"{CLOCK}{name} {action}") == name
+
+
+def test_long_names_are_recorded_for_passer_and_receiver(in_temp_cwd, temp_data_root, output_widget):
+    offense = pd.DataFrame([["OFFENSE", "113 Personnel", ""], ["X(SE) K.Hill", "Primary, 1 Out (5-8)", ""]])
+
+    rows = GameService(str(temp_data_root)).get_receivers_from_play(
+        CLOCK + "K. J. Smith pass completed to WR K. J. Hill for 12 yards.", offense, "113 Personnel", output_widget)
+
+    assert rows == [["K.Hill", "X(SE)", "Primary", "1 Out (5-8)", "113 Personnel", 1, 1, 12, 0, "Smith"]]
+
+
+@pytest.mark.parametrize("label,target,ending,doubled", [
+    ("Double TE", "TE Al First", "threw into double coverage.", True),
+    ("Double TE", "TE Bo Second", "threw into double coverage.", True),
+    # With two tight ends the label fits both; the play text says the target was not the one doubled.
+    ("Double TE", "TE Al First", "threw away from the double coverage.", False),
+    ("Double TE", "TE Bo Second", "threw away from the double coverage.", False),
+    ("Double SLOT", "WR Cy Third", "threw into double coverage.", True),
+    ("Double SLOT", "TE Al First", "threw away from the double coverage.", False),
+])
+def test_double_team_labels_from_the_play_table(
+        in_temp_cwd, temp_data_root, output_widget, label, target, ending, doubled):
+    offense = pd.DataFrame([
+        ["OFFENSE", "122 Personnel, I formation", ""],
+        ["TE A.First", "Primary, 1 Out (5-8)", ""],
+        ["TE B.Second", "Secondary, 1 Out (5-8)", ""],
+        ["SLOT C.Third", "Outlet, 1 Out (5-8)", ""],
+    ])
+    defense = pd.DataFrame([
+        ["SS M.Hale", "Man-to-Man", ""], ["NB N.Back", "Man-to-Man", ""], ["FS B.Boyer", label, ""]])
+
+    GameService(str(temp_data_root)).get_pass_defenders_from_play(
+        "43 Under, Nickel Personnel, Man to Man",
+        f"{CLOCK}Sam Ortiz pass completed to {target} for 8 yards. The quarterback {ending}",
+        defense, output_widget, offense)
+
+    row = _pass_defense().iloc[0]
+    assert (row["DC Player Name"] == "B.Boyer") is doubled
+
+
+def test_defender_is_not_his_own_double_team_partner(in_temp_cwd, temp_data_root, output_widget):
+    offense = pd.DataFrame([["OFFENSE", "113 Personnel, I formation", ""], ["TE A.First", "Primary, 1 Out (5-8)", ""]])
+    defense = pd.DataFrame([["SS M.Hale", "Double TE", ""], ["FS B.Boyer", "Deep Zone", ""]])
+
+    GameService(str(temp_data_root)).get_pass_defenders_from_play(
+        "43 Under, Nickel Personnel, Man to Man",
+        CLOCK + "Sam Ortiz pass completed to TE Al First for 8 yards. The quarterback threw into double coverage.",
+        defense, output_widget, offense)
+
+    row = _pass_defense().iloc[0]
+    assert (row["Player Name"], row["Coverage"], row["DC Player Name"]) == ("M.Hale", "Double TE", "")
