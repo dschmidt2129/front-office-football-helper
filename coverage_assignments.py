@@ -202,7 +202,8 @@ class CoverageAssignments:
 
 class ManCoverageAssignment(CoverageAssignments):
     # sub class of coverage assignments for man to man coverage
-    def assign(self):
+    def _man_defender(self):
+        # Shared by every one-on-one coverage: Man, Cover-1 and Press-1.
         prim_assigned = None
         if self._is_weak_side_outside():
             prim_assigned = 'RCB'
@@ -214,6 +215,7 @@ class ManCoverageAssignment(CoverageAssignments):
             else:
                 prim_assigned = 'NB'
         elif self._is_strong_side_slot():
+            # todo: need to see if more logical defensive formations need ot be added because some formations don't use nickel or dime
             if self.off_position == 'R':
                 prim_assigned = 'NB'
             else:
@@ -229,6 +231,7 @@ class ManCoverageAssignment(CoverageAssignments):
                         prim_assigned = 'WLB'
                     else:
                         prim_assigned = 'NB'
+            # todo: check to see if additional coverages are needed here
         elif self._is_strong_side_te():
             prim_assigned = 'SS'
         elif self.off_position == 'RB':
@@ -242,7 +245,10 @@ class ManCoverageAssignment(CoverageAssignments):
         elif self.off_position == 'FB':
             prim_assigned = 'SLB'
         # Unrecognized receivers fall through with no assignment, as in the other coverages.
-        return self.finalize(prim_assigned, None)
+        return prim_assigned
+
+    def assign(self):
+        return self.finalize(self._man_defender(), None)
 
 class Tampa2CoverageAssignment(CoverageAssignments):
     # sub class of coverage assignments for Tampa 2 coverage
@@ -385,11 +391,6 @@ class Tampa2CoverageAssignment(CoverageAssignments):
                     prim_assigned = 'WLB'
                 else:
                     prim_assigned = 'SLB'
-            else:
-                if 'Weak' in self.off_formation:
-                    prim_assigned = 'WILB'
-                else:
-                    prim_assigned = 'SILB'
 
         elif self.off_position == 'FB':
             if self.route in self.SHORT_INSIDE_ROUTES and '43' in self.def_formation:
@@ -400,53 +401,11 @@ class Tampa2CoverageAssignment(CoverageAssignments):
         return self.finalize(prim_assigned, doub_assigned)
 
 
-class Cover1Assignment(CoverageAssignments):
-    # sub class of coverage assignments for cover 1 coverage
+class Cover1Assignment(ManCoverageAssignment):
+    # sub class of coverage assignments for cover 1 coverage: man, with the FS helping deep inside
     def assign(self):
-        prim_assigned = None
-        doub_assigned = None
-        if self._is_weak_side_outside():
-            prim_assigned = 'RCB'
-        elif self._is_strong_side_outside():
-            prim_assigned = 'LCB'
-        elif self._is_weak_side_slot():
-            if self.off_position == 'V':
-                prim_assigned = 'SS'
-            else:
-                prim_assigned = 'NB'
-        elif self._is_strong_side_slot():
-                # todo: need to see if more logical defensive formations need ot be added because some formations don't use nickel or dime
-                if self.off_position == 'R':
-                    prim_assigned = 'NB' 
-                else:
-                    prim_assigned = 'DB'
-        elif self._is_weak_side_te():
-            if self.off_position == 'Y':
-                prim_assigned = 'SS'
-            elif self.off_position == 'T':
-                if 'Regular' in self.def_formation:
-                    prim_assigned = 'WLB'
-                else:
-                    if '023' in self.off_formation:
-                        prim_assigned = 'WLB'
-                    else:
-                        prim_assigned = 'NB'
-            # todo: check to see if additional coverages are needed here
-        elif self._is_strong_side_te():
-            prim_assigned = 'SS'
-        elif self.off_position == 'RB':
-            if '43' in self.def_formation:
-                prim_assigned = 'MLB'
-            else:
-                if 'Weak' in self.off_formation:
-                    prim_assigned = 'WILB'
-                else:
-                    prim_assigned = 'SILB'
-        elif self.off_position == 'FB':
-            prim_assigned = 'SLB'
-        if self.route in self.DEEP_INSIDE_ROUTES:
-            doub_assigned = 'FS'
-        return self.finalize(prim_assigned, doub_assigned)
+        doub_assigned = 'FS' if self.route in self.DEEP_INSIDE_ROUTES else None
+        return self.finalize(self._man_defender(), doub_assigned)
 
 class Cover2Assignment(CoverageAssignments):
     # sub class of coverage assignments for cover 2 coverage
@@ -560,13 +519,10 @@ class Cover3CloudAssignment(CoverageAssignments):
         if self._is_weak_side_outside():
             prim_assigned = 'RCB'
             match self.route:
-                case 'S Screen (S)':
+                case 'S Screen (S)' | 'F Flat (0-4)' | '1 Out (5-8)' | '3 Comeback (9-12)':
                     if ('Regular' in self.def_formation):
                         doub_assigned = 'WLB'
-                case 'F Flat (0-4)':
-                    if ('Regular' in self.def_formation):
-                        doub_assigned = 'WLB'
-                case '0 Dig (0-4)':
+                case '0 Dig (0-4)' | '2 Slant (5-8)' | '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
                             doub_assigned = 'MLB'                                        
@@ -577,47 +533,12 @@ class Cover3CloudAssignment(CoverageAssignments):
                             doub_assigned = 'WLB'                                                                         
                         else:
                             doub_assigned = 'WILB'
-                case '1 Out (5-8)':
-                    if ('Regular' in self.def_formation):
-                        doub_assigned = 'WLB'
-                case '2 Slant (5-8)':
-                    if ('43' in self.def_formation):
-                        if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
-                            doub_assigned = 'MLB'                                        
-                        else:
-                            doub_assigned = 'WLB'                                                                           
-                    elif ('34' in self.def_formation):
-                        if ('Dime' in self.def_formation or 'Nickel' in self.def_formation):
-                            doub_assigned = 'WLB'                                                                                
-                        else:
-                            doub_assigned = 'WILB'
-                case '3 Comeback (9-12)':
-                    if ('Regular' in self.def_formation):
-                        doub_assigned = 'WLB'
-                case '4 Curl (9-12)':
-                    if ('43' in self.def_formation):
-                        if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
-                            doub_assigned = 'MLB'                                        
-                        else:
-                            doub_assigned = 'WLB'                                       
-                    elif ('34' in self.def_formation):
-                        if ('Dime' in self.def_formation or 'Nickel' in self.def_formation):
-                            doub_assigned = 'WLB'                                        
-                        else:
-                            doub_assigned = 'WILB'
-                case '6 Deep In (13-18)':
-                    doub_assigned = 'FS'
-                case '8 Post (19-26)':
+                case '6 Deep In (13-18)' | '8 Post (19-26)':
                     doub_assigned = 'FS'
                 # Deep outside routes need no case: apply_shell() gives the RCB the FS over the top.
         elif self._is_strong_side_outside():
             match self.route:
-                case 'S Screen (S)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    else:
-                        prim_assigned = 'LCB'
-                case 'F Flat (0-4)':
+                case 'S Screen (S)' | 'F Flat (0-4)' | '1 Out (5-8)' | '3 Comeback (9-12)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
                     else:
@@ -630,11 +551,6 @@ class Cover3CloudAssignment(CoverageAssignments):
                             prim_assigned = 'NB'                            
                         else:
                             prim_assigned = 'SILB'
-                case '1 Out (5-8)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    else:
-                        prim_assigned = 'LCB'
                 case '2 Slant (5-8)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'                                    
@@ -643,11 +559,6 @@ class Cover3CloudAssignment(CoverageAssignments):
                             prim_assigned = 'SLB'                            
                         else:
                             prim_assigned = 'SILB'
-                case '3 Comeback (9-12)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    else:
-                        prim_assigned = 'LCB'
                 case '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'                                    
@@ -665,29 +576,14 @@ class Cover3CloudAssignment(CoverageAssignments):
                         prim_assigned = 'NB'
                     else:
                         prim_assigned = 'WLB'
-                case 'F Flat (0-4)':
+                case 'F Flat (0-4)' | '1 Out (5-8)':
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
                         prim_assigned = 'WLB'
                     elif ('Dime' in self.def_formation):
                         prim_assigned = 'NB'
-                case '0 Dig (0-4)':
+                case '0 Dig (0-4)' | '2 Slant (5-8)' | '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'                                    
-                    elif ('34' in self.def_formation):
-                        if ('Dime' in self.def_formation):
-                            prim_assigned = 'WLB'                            
-                        elif ('Nickel' in self.def_formation):
-                            prim_assigned = 'SILB'
-                        elif ('Regular' in self.def_formation):
-                            prim_assigned = 'WILB'
-                case '1 Out (5-8)':
-                    if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'WLB'
-                    elif ('Dime' in self.def_formation):
-                        prim_assigned = 'NB'
-                case '2 Slant (5-8)':
-                    if ('43' in self.def_formation):
-                        prim_assigned = 'MLB'
                     elif ('34' in self.def_formation):
                         if ('Dime' in self.def_formation):
                             prim_assigned = 'WLB'                            
@@ -703,22 +599,10 @@ class Cover3CloudAssignment(CoverageAssignments):
                             prim_assigned = 'DB'
                         elif ('34' in self.def_formation):
                             prim_assigned = 'WLB'
-                case '4 Curl (9-12)':
-                    if ('43' in self.def_formation):
-                        prim_assigned = 'MLB'                                    
-                    elif ('34' in self.def_formation):
-                        if ('Dime' in self.def_formation):
-                            prim_assigned = 'WLB'                            
-                        elif ('Nickel' in self.def_formation):
-                            prim_assigned = 'SILB'
-                        elif ('Regular' in self.def_formation):
-                            prim_assigned = 'WILB'
                 case '5 Deep Out (13-18)' | '7 Corner (19-26)' | '9 Fade (27-39)' | 'W Wheel (9-18)' | 'D Deep Fade (40+)':
                     if 'Regular' in self.def_formation or 'Nickel' in self.def_formation or 'Dime' in self.def_formation:
                         prim_assigned = SHELL_DECIDES
-                case '6 Deep In (13-18)':
-                    prim_assigned = 'FS'
-                case '8 Post (19-26)':
+                case '6 Deep In (13-18)' | '8 Post (19-26)':
                     prim_assigned = 'FS'
         elif self._is_strong_side_slot():
             match self.route:
@@ -727,7 +611,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                         prim_assigned = 'WLB'
                     elif ('Nickel' in self.def_formation or 'Dime' in self.def_formation):
                         prim_assigned = 'NB'
-                case 'F Flat (0-4)':
+                case 'F Flat (0-4)' | '1 Out (5-8)' | '3 Comeback (9-12)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
                     elif ('Nickel' in self.def_formation or 'Dime' in self.def_formation):
@@ -740,25 +624,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                             prim_assigned = 'NB'                                        
                         else:
                             prim_assigned = 'SILB'
-                case '1 Out (5-8)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    elif ('Nickel' in self.def_formation or 'Dime' in self.def_formation):
-                        prim_assigned = 'LCB'
-                case '2 Slant (5-8)':
-                    if ('43' in self.def_formation):
-                        prim_assigned = 'MLB'
-                    elif ('34' in self.def_formation):
-                        if('Nickel' in self.def_formation or 'Dime' in self.def_formation):
-                            prim_assigned = 'SLB'
-                        else:
-                            prim_assigned = 'SILB'
-                case '3 Comeback (9-12)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    elif ('Nickel' in self.def_formation or 'Dime' in self.def_formation):
-                        prim_assigned = 'LCB'                                       
-                case '4 Curl (9-12)':
+                case '2 Slant (5-8)' | '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'
                     elif ('34' in self.def_formation):
@@ -770,7 +636,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                     prim_assigned = SHELL_DECIDES
         elif self._is_weak_side_te():
             match self.route:
-                case 'S Screen (S)':
+                case 'S Screen (S)' | '1 Out (5-8)':
                     # Same as the flat route: the WLB is on the field in Regular and Nickel for both fronts.
                     if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
                         prim_assigned = 'WLB'
@@ -781,22 +647,7 @@ class Cover3CloudAssignment(CoverageAssignments):
                         prim_assigned = 'WLB'
                     else:
                         prim_assigned = 'NB'
-                case '0 Dig (0-4)':
-                    if ('43' in self.def_formation):
-                        prim_assigned = 'MLB'
-                    elif ('34' in self.def_formation):
-                        if ('Dime' in self.def_formation):
-                            prim_assigned = 'WLB'                                        
-                        elif('Nickel' in self.def_formation):
-                            prim_assigned = 'SILB'
-                        else:
-                            prim_assigned = 'WILB'
-                case '1 Out (5-8)':
-                    if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                        prim_assigned = 'WLB'
-                    elif ('Dime' in self.def_formation):
-                        prim_assigned = 'NB'
-                case '2 Slant (5-8)':
+                case '0 Dig (0-4)' | '2 Slant (5-8)' | '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'
                     elif ('34' in self.def_formation):
@@ -814,31 +665,14 @@ class Cover3CloudAssignment(CoverageAssignments):
                             prim_assigned = 'DB'
                         elif ('34' in self.def_formation):
                             prim_assigned = 'WLB'
-                case '4 Curl (9-12)':
-                    if ('43' in self.def_formation):
-                        prim_assigned = 'MLB'
-                    elif ('34' in self.def_formation):
-                        if ('Dime' in self.def_formation):
-                            prim_assigned = 'WLB'                                        
-                        elif('Nickel' in self.def_formation):
-                            prim_assigned = 'SILB'
-                        else:
-                            prim_assigned = 'WILB'                              
                 case '5 Deep Out (13-18)' | '7 Corner (19-26)' | '9 Fade (27-39)' | 'W Wheel (9-18)' | 'D Deep Fade (40+)':
                     if 'Regular' in self.def_formation or 'Nickel' in self.def_formation or 'Dime' in self.def_formation:
                         prim_assigned = SHELL_DECIDES
-                case '6 Deep In (13-18)':
+                case '6 Deep In (13-18)' | '8 Post (19-26)':
                     prim_assigned = 'FS'                          
-                case '8 Post (19-26)':
-                    prim_assigned = 'FS'
         elif self._is_strong_side_te():
             match self.route:
-                case 'S Screen (S)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    elif ('Nickel' in self.def_formation or 'Dime' in self.def_formation):
-                        prim_assigned = 'LCB'
-                case 'F Flat (0-4)':
+                case 'S Screen (S)' | 'F Flat (0-4)' | '1 Out (5-8)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
                     elif ('Nickel' in self.def_formation or 'Dime' in self.def_formation):
@@ -851,11 +685,6 @@ class Cover3CloudAssignment(CoverageAssignments):
                             prim_assigned = 'SILB'                                        
                         elif('Nickel' in self.def_formation):
                             prim_assigned = 'SLB'
-                case '1 Out (5-8)':
-                    if('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    elif ('Nickel' in self.def_formation or 'Dime' in self.def_formation):
-                        prim_assigned = 'LCB'
                 case '2 Slant (5-8)':
                     if('43' in self.def_formation):
                         prim_assigned = 'MLB'
@@ -892,18 +721,13 @@ class Cover3CloudAssignment(CoverageAssignments):
         elif self.off_position == 'RB':
             if ('Weak' in self.off_formation):
                 match self.route:
-                    case 'S Screen (S)':
-                        if ('Dime' in self.def_formation):
-                            prim_assigned = 'NB'
-                        else:
-                            prim_assigned = 'WLB'
-                    case 'F Flat (0-4)':
+                    case 'S Screen (S)' | 'F Flat (0-4)':
                         # todo: need to confirm this coverage
                         if ('Dime' in self.def_formation):
                             prim_assigned = 'NB'
                         else:
                             prim_assigned = 'WLB'
-                    case '0 Dig (0-4)':
+                    case '0 Dig (0-4)' | '2 Slant (5-8)' | '3 Comeback (9-12)' | '4 Curl (9-12)':
                         if ('43' in self.def_formation):
                             prim_assigned = 'MLB'
                         elif ('34' in self.def_formation):
@@ -918,78 +742,14 @@ class Cover3CloudAssignment(CoverageAssignments):
                             prim_assigned = 'WLB'
                         else:
                             prim_assigned = 'NB'
-                    case '2 Slant (5-8)':
-                        if ('43' in self.def_formation):
-                            prim_assigned = 'MLB'
-                        elif ('34' in self.def_formation):
-                            if ('Dime' in self.def_formation):
-                                prim_assigned = 'WLB'
-                            elif ('Nickel' in self.def_formation):
-                                prim_assigned = 'SILB'
-                            elif ('Regular' in self.def_formation):
-                                prim_assigned = 'WILB'
-                    case '3 Comeback (9-12)':
-                        if ('43' in self.def_formation):
-                            prim_assigned = 'MLB'
-                        elif ('34' in self.def_formation):
-                            if ('Dime' in self.def_formation):
-                                prim_assigned = 'WLB'
-                            elif ('Nickel' in self.def_formation):
-                                prim_assigned = 'SILB'
-                            elif ('Regular' in self.def_formation):
-                                prim_assigned = 'WILB'
-                    case '4 Curl (9-12)':
-                        if ('43' in self.def_formation):
-                            prim_assigned = 'MLB'
-                        elif ('34' in self.def_formation):
-                            if ('Dime' in self.def_formation):
-                                prim_assigned = 'WLB'
-                            elif ('Nickel' in self.def_formation):
-                                prim_assigned = 'SILB'
-                            elif ('Regular' in self.def_formation):
-                                prim_assigned = 'WILB'
             else:
                 match self.route:
-                    case 'S Screen (S)':
+                    case 'S Screen (S)' | 'F Flat (0-4)' | '1 Out (5-8)':
                         if ('Regular' in self.def_formation):
                             prim_assigned = 'SLB'
                         else:
                             prim_assigned = 'LCB'
-                    case 'F Flat (0-4)':
-                        if ('Regular' in self.def_formation):
-                            prim_assigned = 'SLB'
-                        else:
-                            prim_assigned = 'LCB'
-                    case '0 Dig (0-4)':
-                        if ('43' in self.def_formation):
-                            prim_assigned = 'MLB'
-                        elif ('34' in self.def_formation):
-                            if ('Dime' in self.def_formation or 'Nickel' in self.def_formation):
-                                prim_assigned = 'SLB'
-                            elif ('Regular' in self.def_formation):
-                                prim_assigned = 'SILB'
-                    case '1 Out (5-8)':
-                        if ('Regular' in self.def_formation):
-                            prim_assigned = 'SLB'
-                        else:
-                            prim_assigned = 'LCB'
-                    case '2 Slant (5-8)':
-                        if ('43' in self.def_formation):
-                            prim_assigned = 'MLB'
-                        elif ('34' in self.def_formation):
-                            if ('Dime' in self.def_formation or 'Nickel' in self.def_formation):
-                                prim_assigned = 'SLB'
-                            elif ('Regular' in self.def_formation):
-                                prim_assigned = 'SILB'
-                    case '3 Comeback (9-12)':
-                        if ('43' in self.def_formation):
-                            prim_assigned = 'MLB'
-                        elif ('34' in self.def_formation):
-                            if ('Dime' in self.def_formation or 'Nickel' in self.def_formation):
-                                prim_assigned = 'SLB'
-                            elif ('Regular' in self.def_formation):
-                                prim_assigned = 'SILB'
-                    case '4 Curl (9-12)':
+                    case '0 Dig (0-4)' | '2 Slant (5-8)' | '3 Comeback (9-12)' | '4 Curl (9-12)':
                         if ('43' in self.def_formation):
                             prim_assigned = 'MLB'
                         elif ('34' in self.def_formation):
@@ -1042,17 +802,12 @@ class Cover3SkyAssignment(CoverageAssignments):
         doub_assigned = None
         if self._is_weak_side_outside():
             match self.route:
-                case 'S Screen (S)':
+                case 'S Screen (S)' | 'F Flat (0-4)' | '1 Out (5-8)' | '3 Comeback (9-12)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
                         prim_assigned = 'RCB'
-                case 'F Flat (0-4)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'WLB'
-                    else:
-                        prim_assigned = 'RCB'
-                case '0 Dig (0-4)':
+                case '0 Dig (0-4)' | '2 Slant (5-8)' | '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
                             prim_assigned = 'MLB'                                        
@@ -1063,57 +818,13 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'WLB'                                                                        
                         else:
                             prim_assigned = 'WILB'
-                case '1 Out (5-8)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'WLB'
-                    else:
-                        prim_assigned = 'RCB'
-                case '2 Slant (5-8)':
-                    if ('43' in self.def_formation):
-                        if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
-                            prim_assigned = 'MLB'                                        
-                        else:
-                            prim_assigned = 'WLB'                                                                        
-                    elif ('34' in self.def_formation):
-                        if ('Dime' in self.def_formation or 'Nickel' in self.def_formation):
-                            prim_assigned = 'WLB'                                                                              
-                        else:
-                            prim_assigned = 'WILB'
-                case '3 Comeback (9-12)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'WLB'                                    
-                    else:
-                        prim_assigned = 'RCB'
-                case '4 Curl (9-12)':
-                    if ('43' in self.def_formation):
-                        if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
-                            prim_assigned = 'MLB'                                        
-                        else:
-                            prim_assigned = 'WLB'
-                    elif ('34' in self.def_formation):
-                        if ('Dime' in self.def_formation or 'Nickel' in self.def_formation):
-                            prim_assigned = 'WLB'                                                                             
-                        else:
-                            prim_assigned = 'WILB'
                 case '5 Deep Out (13-18)' | '7 Corner (19-26)' | '9 Fade (27-39)' | 'W Wheel (9-18)' | 'D Deep Fade (40+)':
                     prim_assigned = SHELL_DECIDES
-                case '6 Deep In (13-18)':
-                    prim_assigned = 'FS'
-                case '8 Post (19-26)':
+                case '6 Deep In (13-18)' | '8 Post (19-26)':
                     prim_assigned = 'FS'
         elif self._is_strong_side_outside():
             match self.route:
-                case 'S Screen (S)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    elif('Nickel' in self.def_formation):
-                        if ('43' in self.def_formation):
-                            prim_assigned = 'SS'
-                        else:
-                            prim_assigned = 'SLB'
-                    else:
-                        prim_assigned = 'LCB'
-                case 'F Flat (0-4)':
+                case 'S Screen (S)' | 'F Flat (0-4)' | '1 Out (5-8)' | '3 Comeback (9-12)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
                     elif('Nickel' in self.def_formation):
@@ -1131,16 +842,6 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'SS'
                         else:
                             prim_assigned = 'SILB'
-                case '1 Out (5-8)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    elif('Nickel' in self.def_formation):
-                        if ('43' in self.def_formation):
-                            prim_assigned = 'SS'
-                        else:
-                            prim_assigned = 'SLB'
-                    else:
-                        prim_assigned = 'LCB'
                 case '2 Slant (5-8)':
                     if('Regular' in self.def_formation):
                         prim_assigned = 'SS'
@@ -1154,16 +855,6 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'SS'
                         else:
                             prim_assigned = 'SLB'
-                case '3 Comeback (9-12)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    elif('Nickel' in self.def_formation):
-                        if ('43' in self.def_formation):
-                            prim_assigned = 'SS'
-                        else:
-                            prim_assigned = 'SLB'
-                    else:
-                        prim_assigned = 'LCB'
                 case '4 Curl (9-12)':
                     # todo: there is a better way to write these conditional statements
                     if('Regular' in self.def_formation):
@@ -1180,23 +871,16 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'SLB'
                 case '5 Deep Out (13-18)' | '7 Corner (19-26)' | '9 Fade (27-39)' | 'W Wheel (9-18)' | 'D Deep Fade (40+)':
                     prim_assigned = SHELL_DECIDES
-                case '6 Deep In (13-18)':
-                    prim_assigned = 'FS'
-                case '8 Post (19-26)':
+                case '6 Deep In (13-18)' | '8 Post (19-26)':
                     prim_assigned = 'FS'
         elif self._is_weak_side_slot():
             match self.route:
-                case 'S Screen (S)':
+                case 'S Screen (S)' | 'F Flat (0-4)' | '1 Out (5-8)' | '3 Comeback (9-12)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
                         prim_assigned = 'RCB'
-                case 'F Flat (0-4)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'WLB'
-                    else:
-                        prim_assigned = 'RCB'
-                case '0 Dig (0-4)':
+                case '0 Dig (0-4)' | '2 Slant (5-8)' | '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
                             prim_assigned = 'MLB'                                        
@@ -1207,43 +891,9 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'WLB'                                                                     
                         else:
                             prim_assigned = 'WILB'
-                case '1 Out (5-8)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'WLB'
-                    else:
-                        prim_assigned = 'RCB'
-                case '2 Slant (5-8)':
-                    if ('43' in self.def_formation):
-                        if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
-                            prim_assigned = 'MLB'                                        
-                        else:
-                            prim_assigned = 'WLB'                                        
-                    elif ('34' in self.def_formation):
-                        if ('Dime' in self.def_formation or 'Nickel' in self.def_formation):
-                            prim_assigned = 'WLB'                                                                         
-                        else:
-                            prim_assigned = 'WILB'
-                case '3 Comeback (9-12)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'WLB'                                    
-                    else:
-                        prim_assigned = 'RCB'
-                case '4 Curl (9-12)':
-                    if ('43' in self.def_formation):
-                        if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
-                            prim_assigned = 'MLB'                                        
-                        else:
-                            prim_assigned = 'WLB'                                        
-                    elif ('34' in self.def_formation):
-                        if ('Dime' in self.def_formation or 'Nickel' in self.def_formation):
-                            prim_assigned = 'WLB'                                                                           
-                        else:
-                            prim_assigned = 'WILB'
                 case '5 Deep Out (13-18)' | '7 Corner (19-26)' | '9 Fade (27-39)' | 'W Wheel (9-18)' | 'D Deep Fade (40+)':
                     prim_assigned = SHELL_DECIDES
-                case '6 Deep In (13-18)':
-                    prim_assigned = 'FS'
-                case '8 Post (19-26)':
+                case '6 Deep In (13-18)' | '8 Post (19-26)':
                     prim_assigned = 'FS'
         elif self._is_strong_side_slot():
                 # todo: there are better ways to write these conditional statements
@@ -1258,7 +908,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'SLB'
                     else:
                         prim_assigned = 'LCB'
-                case 'F Flat (0-4)':
+                case 'F Flat (0-4)' | '1 Out (5-8)' | '3 Comeback (9-12)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
                     elif ('Nickel' in self.def_formation):
@@ -1276,40 +926,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'SS'                                        
                         else:
                             prim_assigned = 'SILB'
-                case '1 Out (5-8)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    elif ('Nickel' in self.def_formation):
-                        if('43' in self.def_formation):
-                            prim_assigned = 'SS'
-                        else:
-                            prim_assigned = 'SLB'
-                    else:
-                        prim_assigned = 'LCB'
-                case '2 Slant (5-8)':
-                    if('Regular' in self.def_formation):
-                        prim_assigned = 'SS'
-                    elif ('Nickel' in self.def_formation):
-                        if('43' in self.def_formation):
-                            prim_assigned = 'MLB'
-                        else:
-                            prim_assigned = 'SS'
-                    else:
-                        if('43' in self.def_formation):
-                            prim_assigned = 'SS'
-                        else:
-                            prim_assigned = 'SLB'
-                case '3 Comeback (9-12)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    elif ('Nickel' in self.def_formation):
-                        if('43' in self.def_formation):
-                            prim_assigned = 'SS'
-                        else:
-                            prim_assigned = 'SLB'
-                    else:
-                        prim_assigned = 'LCB'
-                case '4 Curl (9-12)':
+                case '2 Slant (5-8)' | '4 Curl (9-12)':
                     if('Regular' in self.def_formation):
                         prim_assigned = 'SS'
                     elif ('Nickel' in self.def_formation):
@@ -1324,13 +941,11 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'SLB'
                 case '5 Deep Out (13-18)' | '7 Corner (19-26)' | '9 Fade (27-39)' | 'W Wheel (9-18)' | 'D Deep Fade (40+)':
                     prim_assigned = SHELL_DECIDES
-                case '6 Deep In (13-18)':
+                case '6 Deep In (13-18)' | '8 Post (19-26)':
                     prim_assigned = 'FS'
-                case '8 Post (19-26)':
-                    prim_assigned = 'FS'                                 
         elif self._is_weak_side_te():
             match self.route:
-                case 'S Screen (S)':
+                case 'S Screen (S)' | 'F Flat (0-4)':
                     if ('Nickel' in self.def_formation or 'Dime' in self.def_formation):
                         if('43' in self.def_formation):
                             prim_assigned = 'RCB'
@@ -1341,18 +956,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'WLB'
                         elif ('34' in self.def_formation):
                             prim_assigned = 'WILB'
-                case 'F Flat (0-4)':
-                    if ('Nickel' in self.def_formation or 'Dime' in self.def_formation):
-                        if('43' in self.def_formation):
-                            prim_assigned = 'RCB'
-                        elif ('34' in self.def_formation):
-                            prim_assigned = 'WLB'    
-                    else:
-                        if('43' in self.def_formation):
-                            prim_assigned = 'WLB'
-                        elif ('34' in self.def_formation):
-                            prim_assigned = 'WILB'                               
-                case '0 Dig (0-4)':
+                case '0 Dig (0-4)' | '2 Slant (5-8)' | '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
                             prim_assigned = 'MLB'                                        
@@ -1363,7 +967,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'SS'
                         else:
                             prim_assigned = 'SILB'                   
-                case '1 Out (5-8)':
+                case '1 Out (5-8)' | '3 Comeback (9-12)':
                     if ('Regular' in self.def_formation):
                         if('43' in self.def_formation):
                             prim_assigned = 'WLB'
@@ -1374,52 +978,13 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'RCB'
                         elif ('34' in self.def_formation):
                             prim_assigned = 'WLB'                                            
-                case '2 Slant (5-8)':
-                    if ('43' in self.def_formation):
-                        if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
-                            prim_assigned = 'MLB'                                        
-                        else:
-                            prim_assigned = 'WLB'                                                                          
-                    elif ('34' in self.def_formation):
-                        if ('Dime' in self.def_formation):
-                            prim_assigned = 'SS'
-                        else:
-                            prim_assigned = 'SILB'                                    
-                case '3 Comeback (9-12)':
-                    if ('Regular' in self.def_formation):
-                        if('43' in self.def_formation):
-                            prim_assigned = 'WLB'
-                        elif ('34' in self.def_formation):
-                            prim_assigned = 'WILB'
-                    else:
-                        if('43' in self.def_formation):
-                            prim_assigned = 'RCB'
-                        elif ('34' in self.def_formation):
-                            prim_assigned = 'WLB'                                                  
-                case '4 Curl (9-12)':
-                    if ('43' in self.def_formation):
-                        if ('Dime' in self.def_formation or 'Regular' in self.def_formation):
-                            prim_assigned = 'MLB'                                        
-                        else:
-                            prim_assigned = 'WLB'                                            
-                    elif ('34' in self.def_formation):
-                        if ('Dime' in self.def_formation):
-                            prim_assigned = 'SS'
-                        else:
-                            prim_assigned = 'SILB'                                          
                 case '5 Deep Out (13-18)' | '7 Corner (19-26)' | 'W Wheel (9-18)':
                     prim_assigned = SHELL_DECIDES
-                case '6 Deep In (13-18)':
-                    prim_assigned = 'FS'
-                case '8 Post (19-26)':
-                    prim_assigned = 'FS'                                  
-                case '9 Fade (27-39)':
-                    prim_assigned = 'FS'                             
-                case 'D Deep Fade (40+)':
+                case '6 Deep In (13-18)' | '8 Post (19-26)' | '9 Fade (27-39)' | 'D Deep Fade (40+)':
                     prim_assigned = 'FS'
         elif self._is_strong_side_te():
             match self.route:
-                case 'S Screen (S)':
+                case 'S Screen (S)' | 'F Flat (0-4)' | '1 Out (5-8)':
                     if ('Regular' in self.def_formation):
                         if '43' in self.def_formation:
                             prim_assigned = 'SS'
@@ -1427,34 +992,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'SILB'
                     else:
                         prim_assigned = 'SS'
-                case 'F Flat (0-4)':
-                    if ('Regular' in self.def_formation):
-                        if '43' in self.def_formation:
-                            prim_assigned = 'SS'
-                        elif '34' in self.def_formation:
-                            prim_assigned = 'SILB'
-                    else:
-                        prim_assigned = 'SS'
-                case '0 Dig (0-4)':
-                    if ('43' in self.def_formation):
-                        if ('Nickel' in self.def_formation):
-                            prim_assigned = 'MLB'
-                        else:
-                            prim_assigned = 'SS'
-                    elif ('34' in self.def_formation):
-                        if ('Dime' in self.def_formation):
-                            prim_assigned = 'SS'
-                        else:
-                            prim_assigned = 'SILB'
-                case '1 Out (5-8)':
-                    if ('Regular' in self.def_formation):
-                        if '43' in self.def_formation:
-                            prim_assigned = 'SS'
-                        elif '34' in self.def_formation:
-                            prim_assigned = 'SILB'
-                    else:
-                        prim_assigned = 'SS'
-                case '2 Slant (5-8)':
+                case '0 Dig (0-4)' | '2 Slant (5-8)' | '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         if ('Nickel' in self.def_formation):
                             prim_assigned = 'MLB'
@@ -1478,26 +1016,9 @@ class Cover3SkyAssignment(CoverageAssignments):
                             prim_assigned = 'LCB'
                         elif '34' in self.def_formation:
                             prim_assigned = 'SLB'
-                case '4 Curl (9-12)':
-                    if ('43' in self.def_formation):
-                        if ('Nickel' in self.def_formation):
-                            prim_assigned = 'MLB'
-                        else:
-                            prim_assigned = 'SS'
-                    elif ('34' in self.def_formation):
-                        if ('Dime' in self.def_formation):
-                            prim_assigned = 'SS'
-                        else:
-                            prim_assigned = 'SILB'
                 case '5 Deep Out (13-18)' | '7 Corner (19-26)' | 'W Wheel (9-18)':
                     prim_assigned = SHELL_DECIDES
-                case '6 Deep In (13-18)':
-                    prim_assigned = 'FS'
-                case '8 Post (19-26)':
-                    prim_assigned = 'FS'
-                case '9 Fade (27-39)':
-                    prim_assigned = 'FS'
-                case 'D Deep Fade (40+)':
+                case '6 Deep In (13-18)' | '8 Post (19-26)' | '9 Fade (27-39)' | 'D Deep Fade (40+)':
                     prim_assigned = 'FS'
         elif (self.off_position == 'RB' and
               self.route in self.DEEP_INSIDE_ROUTES + self.DEEP_OUTSIDE_ROUTES):
@@ -1505,55 +1026,12 @@ class Cover3SkyAssignment(CoverageAssignments):
         elif self.off_position == 'RB':
             if ('Weak' in self.off_formation):
                 match self.route:
-                    case 'S Screen (S)':
+                    case 'S Screen (S)' | 'F Flat (0-4)' | '1 Out (5-8)':
                         if ('Regular' in self.def_formation):
                             prim_assigned = 'WLB'
                         else:
                             prim_assigned = 'RCB'
-                    case 'F Flat (0-4)':
-                        if ('Regular' in self.def_formation):
-                            prim_assigned = 'WLB'
-                        else:
-                            prim_assigned = 'RCB'
-                    case '0 Dig (0-4)':
-                        if ('43' in self.def_formation):
-                            if ('Nickel' in self.def_formation):
-                                prim_assigned = 'WLB'
-                            else:
-                                prim_assigned = 'MLB'
-                        elif ('34' in self.def_formation):
-                            if ('Regular' in self.def_formation):
-                                prim_assigned = 'WILB'
-                            else:
-                                prim_assigned = 'WLB'
-                    case '1 Out (5-8)':
-                        if ('Regular' in self.def_formation):
-                            prim_assigned = 'WLB'
-                        else:
-                            prim_assigned = 'RCB'
-                    case '2 Slant (5-8)':
-                        if ('43' in self.def_formation):
-                            if ('Nickel' in self.def_formation):
-                                prim_assigned = 'WLB'
-                            else:
-                                prim_assigned = 'MLB'
-                        elif ('34' in self.def_formation):
-                            if ('Regular' in self.def_formation):
-                                prim_assigned = 'WILB'
-                            else:
-                                prim_assigned = 'WLB'
-                    case '3 Comeback (9-12)':
-                        if ('43' in self.def_formation):
-                            if ('Nickel' in self.def_formation):
-                                prim_assigned = 'WLB'
-                            else:
-                                prim_assigned = 'MLB'
-                        elif ('34' in self.def_formation):
-                            if ('Regular' in self.def_formation):
-                                prim_assigned = 'WILB'
-                            else:
-                                prim_assigned = 'WLB'
-                    case '4 Curl (9-12)':
+                    case '0 Dig (0-4)' | '2 Slant (5-8)' | '3 Comeback (9-12)' | '4 Curl (9-12)':
                         if ('43' in self.def_formation):
                             if ('Nickel' in self.def_formation):
                                 prim_assigned = 'WLB'
@@ -1566,7 +1044,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                                 prim_assigned = 'WLB'
             else:
                 match self.route:
-                    case 'S Screen (S)':
+                    case 'S Screen (S)' | 'F Flat (0-4)' | '1 Out (5-8)':
                         if ('43' in self.def_formation):
                             if ('Regular' in self.def_formation):
                                 prim_assigned = 'SLB'
@@ -1579,66 +1057,7 @@ class Cover3SkyAssignment(CoverageAssignments):
                                 prim_assigned = 'LCB'
                             else:
                                 prim_assigned = 'SLB'
-                    case 'F Flat (0-4)':
-                        if ('43' in self.def_formation):
-                            if ('Regular' in self.def_formation):
-                                prim_assigned = 'SLB'
-                            elif ('Nickel' in self.def_formation):
-                                prim_assigned = 'SS'
-                            else:
-                                prim_assigned = 'LCB'
-                        elif ('34' in self.def_formation):
-                            if ('Dime' in self.def_formation):
-                                prim_assigned = 'LCB'
-                            else:
-                                prim_assigned = 'SLB'
-                    case '0 Dig (0-4)':
-                        if ('43' in self.def_formation):
-                            if ('Nickel' in self.def_formation):
-                                prim_assigned = 'MLB'
-                            else:
-                                prim_assigned = 'SS'
-                        elif ('34' in self.def_formation):
-                            if ('Dime' in self.def_formation):
-                                prim_assigned = 'SLB'
-                            else:
-                                prim_assigned = 'SS'
-                    case '1 Out (5-8)':
-                        if ('43' in self.def_formation):
-                            if ('Regular' in self.def_formation):
-                                prim_assigned = 'SLB'
-                            elif ('Nickel' in self.def_formation):
-                                prim_assigned = 'SS'
-                            else:
-                                prim_assigned = 'LCB'
-                        elif ('34' in self.def_formation):
-                            if ('Dime' in self.def_formation):
-                                prim_assigned = 'LCB'
-                            else:
-                                prim_assigned = 'SLB'
-                    case '2 Slant (5-8)':
-                        if ('43' in self.def_formation):
-                            if ('Nickel' in self.def_formation):
-                                prim_assigned = 'MLB'
-                            else:
-                                prim_assigned = 'SS'
-                        elif ('34' in self.def_formation):
-                            if ('Dime' in self.def_formation):
-                                prim_assigned = 'SLB'
-                            else:
-                                prim_assigned = 'SS'
-                    case '3 Comeback (9-12)':
-                        if ('43' in self.def_formation):
-                            if ('Nickel' in self.def_formation):
-                                prim_assigned = 'MLB'
-                            else:
-                                prim_assigned = 'SS'
-                        elif ('34' in self.def_formation):
-                            if ('Dime' in self.def_formation):
-                                prim_assigned = 'SLB'
-                            else:
-                                prim_assigned = 'SS'
-                    case '4 Curl (9-12)':
+                    case '0 Dig (0-4)' | '2 Slant (5-8)' | '3 Comeback (9-12)' | '4 Curl (9-12)':
                         if ('43' in self.def_formation):
                             if ('Nickel' in self.def_formation):
                                 prim_assigned = 'MLB'
@@ -1697,43 +1116,12 @@ class Cover4Assignment(CoverageAssignments):
         doub_assigned = None
         if self._is_weak_side_outside():
             match self.route:
-                case 'S Screen (S)':
+                case 'S Screen (S)' | 'F Flat (0-4)' | '1 Out (5-8)' | '3 Comeback (9-12)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
                         prim_assigned = 'RCB'
-                case 'F Flat (0-4)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'WLB'
-                    else:
-                        prim_assigned = 'RCB'
-                case '0 Dig (0-4)':
-                    if ('43' in self.def_formation):
-                        prim_assigned = 'MLB'
-                    elif ('34' in self.def_formation):
-                        if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                            prim_assigned = 'SILB'
-                        else:
-                            prim_assigned = 'SLB'
-                case '1 Out (5-8)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'WLB'
-                    else:
-                        prim_assigned = 'RCB'
-                case '2 Slant (5-8)':
-                    if ('43' in self.def_formation):
-                        prim_assigned = 'MLB'
-                    elif ('34' in self.def_formation):
-                        if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                            prim_assigned = 'SILB'
-                        else:
-                            prim_assigned = 'SLB'
-                case '3 Comeback (9-12)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'WLB'
-                    else:
-                        prim_assigned = 'RCB'
-                case '4 Curl (9-12)':
+                case '0 Dig (0-4)' | '2 Slant (5-8)' | '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'
                     elif ('34' in self.def_formation):
@@ -1743,21 +1131,11 @@ class Cover4Assignment(CoverageAssignments):
                             prim_assigned = 'SLB'
                 case '5 Deep Out (13-18)' | '7 Corner (19-26)' | '9 Fade (27-39)' | 'W Wheel (9-18)' | 'D Deep Fade (40+)':
                     prim_assigned = SHELL_DECIDES
-                case '6 Deep In (13-18)':
-                    prim_assigned = 'FS'
-                case '8 Post (19-26)':
+                case '6 Deep In (13-18)' | '8 Post (19-26)':
                     prim_assigned = 'FS'
         elif self._is_strong_side_outside():
             match self.route:
-                case 'S Screen (S)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    else:
-                        if ('43' in self.def_formation):
-                            prim_assigned = 'MLB'
-                        else:
-                            prim_assigned = 'SLB'
-                case 'F Flat (0-4)':
+                case 'S Screen (S)' | 'F Flat (0-4)' | '1 Out (5-8)' | '3 Comeback (9-12)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
                     else:
@@ -1773,31 +1151,7 @@ class Cover4Assignment(CoverageAssignments):
                             prim_assigned = 'SILB'
                         else:
                             prim_assigned = 'SLB'
-                case '1 Out (5-8)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    else:
-                        if ('43' in self.def_formation):
-                            prim_assigned = 'MLB'
-                        else:
-                            prim_assigned = 'SLB'
-                case '2 Slant (5-8)':
-                    if ('43' in self.def_formation):
-                        prim_assigned = 'MLB'
-                    elif ('34' in self.def_formation):
-                        if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                            prim_assigned = 'SILB'
-                        else:
-                            prim_assigned = 'SLB'
-                case '3 Comeback (9-12)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    else:
-                        if ('43' in self.def_formation):
-                            prim_assigned = 'MLB'
-                        else:
-                            prim_assigned = 'SLB'
-                case '4 Curl (9-12)':
+                case '2 Slant (5-8)' | '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'
                     elif ('34' in self.def_formation):
@@ -1807,49 +1161,16 @@ class Cover4Assignment(CoverageAssignments):
                             prim_assigned = 'SLB'
                 case '5 Deep Out (13-18)' | '7 Corner (19-26)' | '9 Fade (27-39)' | 'W Wheel (9-18)' | 'D Deep Fade (40+)':
                     prim_assigned = SHELL_DECIDES
-                case '6 Deep In (13-18)':
-                    prim_assigned = 'SS'
-                case '8 Post (19-26)':
+                case '6 Deep In (13-18)' | '8 Post (19-26)':
                     prim_assigned = 'SS'
         elif self._is_weak_side_slot():
             match self.route:
-                case 'S Screen (S)':
+                case 'S Screen (S)' | 'F Flat (0-4)' | '1 Out (5-8)' | '3 Comeback (9-12)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
                         prim_assigned = 'RCB'
-                case 'F Flat (0-4)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'WLB'
-                    else:
-                        prim_assigned = 'RCB'
-                case '0 Dig (0-4)':
-                    if ('43' in self.def_formation):
-                        prim_assigned = 'MLB'
-                    else:
-                        if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                            prim_assigned = 'SILB'
-                        else:
-                            prim_assigned = 'SLB'
-                case '1 Out (5-8)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'WLB'
-                    else:
-                        prim_assigned = 'RCB'
-                case '2 Slant (5-8)':
-                    if ('43' in self.def_formation):
-                        prim_assigned = 'MLB'
-                    else:
-                        if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                            prim_assigned = 'SILB'
-                        else:
-                            prim_assigned = 'SLB'
-                case '3 Comeback (9-12)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'WLB'
-                    else:
-                        prim_assigned = 'RCB'
-                case '4 Curl (9-12)':
+                case '0 Dig (0-4)' | '2 Slant (5-8)' | '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'
                     else:
@@ -1859,13 +1180,11 @@ class Cover4Assignment(CoverageAssignments):
                             prim_assigned = 'SLB'
                 case '5 Deep Out (13-18)' | '7 Corner (19-26)' | '9 Fade (27-39)' | 'W Wheel (9-18)' | 'D Deep Fade (40+)':
                     prim_assigned = SHELL_DECIDES
-                case '6 Deep In (13-18)':
-                    prim_assigned = 'FS'
-                case '8 Post (19-26)':
+                case '6 Deep In (13-18)' | '8 Post (19-26)':
                     prim_assigned = 'FS'
         elif self._is_strong_side_slot():
             match self.route:
-                case 'S Screen (S)':
+                case 'S Screen (S)' | 'F Flat (0-4)' | '1 Out (5-8)' | '3 Comeback (9-12)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
                     else:
@@ -1873,47 +1192,7 @@ class Cover4Assignment(CoverageAssignments):
                             prim_assigned = 'MLB'
                         else:
                             prim_assigned = 'SLB'
-                case 'F Flat (0-4)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    else:
-                        if ('43' in self.def_formation):
-                            prim_assigned = 'MLB'
-                        else:
-                            prim_assigned = 'SLB'
-                case '0 Dig (0-4)':
-                    if ('43' in self.def_formation):
-                        prim_assigned = 'MLB'
-                    else:
-                        if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                            prim_assigned = 'SILB'
-                        else:
-                            prim_assigned = 'SLB'
-                case '1 Out (5-8)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    else:
-                        if ('43' in self.def_formation):
-                            prim_assigned = 'MLB'
-                        else:
-                            prim_assigned = 'SLB'
-                case '2 Slant (5-8)':
-                    if ('43' in self.def_formation):
-                        prim_assigned = 'MLB'
-                    else:
-                        if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                            prim_assigned = 'SILB'
-                        else:
-                            prim_assigned = 'SLB'
-                case '3 Comeback (9-12)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    else:
-                        if ('43' in self.def_formation):
-                            prim_assigned = 'MLB'
-                        else:
-                            prim_assigned = 'SLB'
-                case '4 Curl (9-12)':
+                case '0 Dig (0-4)' | '2 Slant (5-8)' | '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'
                     else:
@@ -1923,49 +1202,16 @@ class Cover4Assignment(CoverageAssignments):
                             prim_assigned = 'SLB'
                 case '5 Deep Out (13-18)' | '7 Corner (19-26)' | '9 Fade (27-39)' | 'W Wheel (9-18)' | 'D Deep Fade (40+)':
                     prim_assigned = SHELL_DECIDES
-                case '6 Deep In (13-18)':
-                    prim_assigned = 'SS'
-                case '8 Post (19-26)':
+                case '6 Deep In (13-18)' | '8 Post (19-26)':
                     prim_assigned = 'SS'
         elif self._is_weak_side_te():
             match self.route:
-                case 'S Screen (S)':
+                case 'S Screen (S)' | 'F Flat (0-4)' | '1 Out (5-8)' | '3 Comeback (9-12)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'WLB'
                     else:
                         prim_assigned = 'RCB'
-                case 'F Flat (0-4)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'WLB'
-                    else:
-                        prim_assigned = 'RCB'
-                case '0 Dig (0-4)':
-                    if ('43' in self.def_formation):
-                        prim_assigned = 'MLB'
-                    else:
-                        if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                            prim_assigned = 'SILB'
-                        else:
-                            prim_assigned = 'SLB'
-                case '1 Out (5-8)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'WLB'
-                    else:
-                        prim_assigned = 'RCB'
-                case '2 Slant (5-8)':
-                    if ('43' in self.def_formation):
-                        prim_assigned = 'MLB'
-                    else:
-                        if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                            prim_assigned = 'SILB'
-                        else:
-                            prim_assigned = 'SLB'
-                case '3 Comeback (9-12)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'WLB'
-                    else:
-                        prim_assigned = 'RCB'
-                case '4 Curl (9-12)':
+                case '0 Dig (0-4)' | '2 Slant (5-8)' | '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         prim_assigned = 'MLB'
                     else:
@@ -1975,19 +1221,11 @@ class Cover4Assignment(CoverageAssignments):
                             prim_assigned = 'SLB'
                 case '5 Deep Out (13-18)' | '7 Corner (19-26)':
                     prim_assigned = SHELL_DECIDES
-                case '6 Deep In (13-18)':
-                    prim_assigned = 'FS'
-                case '8 Post (19-26)':
-                    prim_assigned = 'FS'
-                case '9 Fade (27-39)':
-                    prim_assigned = 'FS'
-                case 'W Wheel (9-18)':
-                    prim_assigned = 'FS'
-                case 'D Deep Fade (40+)':
+                case '6 Deep In (13-18)' | '8 Post (19-26)' | '9 Fade (27-39)' | 'W Wheel (9-18)' | 'D Deep Fade (40+)':
                     prim_assigned = 'FS'
         elif self._is_strong_side_te():
             match self.route:
-                case 'S Screen (S)':
+                case 'S Screen (S)' | 'F Flat (0-4)' | '1 Out (5-8)' | '3 Comeback (9-12)':
                     if ('Regular' in self.def_formation):
                         prim_assigned = 'SLB'
                     elif ('Nickel' in self.def_formation):
@@ -1997,59 +1235,7 @@ class Cover4Assignment(CoverageAssignments):
                             prim_assigned = 'SLB'
                     else:
                         prim_assigned = 'LCB'
-                case 'F Flat (0-4)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    elif ('Nickel' in self.def_formation):
-                        if ('43' in self.def_formation):
-                            prim_assigned = 'MLB'
-                        else:
-                            prim_assigned = 'SLB'
-                    else:
-                        prim_assigned = 'LCB'
-                case '0 Dig (0-4)':
-                    if ('43' in self.def_formation):
-                        if ('Nickel' in self.def_formation):
-                            prim_assigned = 'WLB'
-                        else:
-                            prim_assigned = 'MLB'
-                    else:
-                        if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                            prim_assigned = 'SILB'
-                        else:
-                            prim_assigned = 'SLB'
-                case '1 Out (5-8)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    elif ('Nickel' in self.def_formation):
-                        if ('43' in self.def_formation):
-                            prim_assigned = 'MLB'
-                        else:
-                            prim_assigned = 'SLB'
-                    else:
-                        prim_assigned = 'LCB'
-                case '2 Slant (5-8)':
-                    if ('43' in self.def_formation):
-                        if ('Nickel' in self.def_formation):
-                            prim_assigned = 'WLB'
-                        else:
-                            prim_assigned = 'MLB'
-                    else:
-                        if ('Regular' in self.def_formation or 'Nickel' in self.def_formation):
-                            prim_assigned = 'SILB'
-                        else:
-                            prim_assigned = 'SLB'
-                case '3 Comeback (9-12)':
-                    if ('Regular' in self.def_formation):
-                        prim_assigned = 'SLB'
-                    elif ('Nickel' in self.def_formation):
-                        if ('43' in self.def_formation):
-                            prim_assigned = 'MLB'
-                        else:
-                            prim_assigned = 'SLB'
-                    else:
-                        prim_assigned = 'LCB'
-                case '4 Curl (9-12)':
+                case '0 Dig (0-4)' | '2 Slant (5-8)' | '4 Curl (9-12)':
                     if ('43' in self.def_formation):
                         if ('Nickel' in self.def_formation):
                             prim_assigned = 'WLB'
@@ -2064,13 +1250,7 @@ class Cover4Assignment(CoverageAssignments):
                     prim_assigned = SHELL_DECIDES
                 case '6 Deep In (13-18)':
                     prim_assigned = 'FS'
-                case '8 Post (19-26)':
-                    prim_assigned = 'SS'
-                case '9 Fade (27-39)':
-                    prim_assigned = 'SS'
-                case 'W Wheel (9-18)':
-                    prim_assigned = 'SS'
-                case 'D Deep Fade (40+)':
+                case '8 Post (19-26)' | '9 Fade (27-39)' | 'W Wheel (9-18)' | 'D Deep Fade (40+)':
                     prim_assigned = 'SS'
         elif (self.off_position == 'RB' and
               self.route in self.DEEP_INSIDE_ROUTES + self.DEEP_OUTSIDE_ROUTES):
@@ -2078,55 +1258,12 @@ class Cover4Assignment(CoverageAssignments):
         elif self.off_position == 'RB':
             if ('Weak' in self.off_formation):
                 match self.route:
-                    case 'S Screen (S)':
+                    case 'S Screen (S)' | 'F Flat (0-4)' | '1 Out (5-8)':
                         if ('Regular' in self.def_formation):
                             prim_assigned = 'WLB'
                         else:
                             prim_assigned = 'RCB'
-                    case 'F Flat (0-4)':
-                        if ('Regular' in self.def_formation):
-                            prim_assigned = 'WLB'
-                        else:
-                            prim_assigned = 'RCB'
-                    case '0 Dig (0-4)':
-                        if ('43' in self.def_formation):
-                            if ('Nickel' in self.def_formation):
-                                prim_assigned = 'WLB'
-                            else:
-                                prim_assigned = 'MLB'
-                        else:
-                            if ('Regular' in self.def_formation):
-                                prim_assigned = 'WILB'
-                            else:
-                                prim_assigned = 'WLB'
-                    case '1 Out (5-8)':
-                        if ('Regular' in self.def_formation):
-                            prim_assigned = 'WLB'
-                        else:
-                            prim_assigned = 'RCB'
-                    case '2 Slant (5-8)':
-                        if ('43' in self.def_formation):
-                            if ('Nickel' in self.def_formation):
-                                prim_assigned = 'WLB'
-                            else:
-                                prim_assigned = 'MLB'
-                        else:
-                            if ('Regular' in self.def_formation):
-                                prim_assigned = 'WILB'
-                            else:
-                                prim_assigned = 'WLB'
-                    case '3 Comeback (9-12)':
-                        if ('43' in self.def_formation):
-                            if ('Nickel' in self.def_formation):
-                                prim_assigned = 'WLB'
-                            else:
-                                prim_assigned = 'MLB'
-                        else:
-                            if ('Regular' in self.def_formation):
-                                prim_assigned = 'WILB'
-                            else:
-                                prim_assigned = 'WLB'
-                    case '4 Curl (9-12)':
+                    case '0 Dig (0-4)' | '2 Slant (5-8)' | '3 Comeback (9-12)' | '4 Curl (9-12)':
                         if ('43' in self.def_formation):
                             if ('Nickel' in self.def_formation):
                                 prim_assigned = 'WLB'
@@ -2139,7 +1276,7 @@ class Cover4Assignment(CoverageAssignments):
                                 prim_assigned = 'WLB'
             else:
                 match self.route:
-                    case 'S Screen (S)':
+                    case 'S Screen (S)' | 'F Flat (0-4)' | '1 Out (5-8)':
                         if ('43' in self.def_formation):
                             if ('Regular' in self.def_formation):
                                 prim_assigned = 'SLB'
@@ -2152,66 +1289,7 @@ class Cover4Assignment(CoverageAssignments):
                                 prim_assigned = 'LCB'
                             else:
                                 prim_assigned = 'SLB'
-                    case 'F Flat (0-4)':
-                        if ('43' in self.def_formation):
-                            if ('Regular' in self.def_formation):
-                                prim_assigned = 'SLB'
-                            elif ('Nickel' in self.def_formation):
-                                prim_assigned = 'MLB'
-                            else:
-                                prim_assigned = 'LCB'
-                        else:
-                            if ('Dime' in self.def_formation):
-                                prim_assigned = 'LCB'
-                            else:
-                                prim_assigned = 'SLB'
-                    case '0 Dig (0-4)':
-                        if ('43' in self.def_formation):
-                            if ('Nickel' in self.def_formation):
-                                prim_assigned = 'WLB'
-                            else:
-                                prim_assigned = 'MLB'
-                        else:
-                            if ('Dime' in self.def_formation):
-                                prim_assigned = 'SLB'
-                            else:
-                                prim_assigned = 'SILB'
-                    case '1 Out (5-8)':
-                        if ('43' in self.def_formation):
-                            if ('Regular' in self.def_formation):
-                                prim_assigned = 'SLB'
-                            elif ('Nickel' in self.def_formation):
-                                prim_assigned = 'MLB'
-                            else:
-                                prim_assigned = 'LCB'
-                        else:
-                            if ('Dime' in self.def_formation):
-                                prim_assigned = 'LCB'
-                            else:
-                                prim_assigned = 'SLB'
-                    case '2 Slant (5-8)':
-                        if ('43' in self.def_formation):
-                            if ('Nickel' in self.def_formation):
-                                prim_assigned = 'WLB'
-                            else:
-                                prim_assigned = 'MLB'
-                        else:
-                            if ('Dime' in self.def_formation):
-                                prim_assigned = 'SLB'
-                            else:
-                                prim_assigned = 'SILB'
-                    case '3 Comeback (9-12)':
-                        if ('43' in self.def_formation):
-                            if ('Nickel' in self.def_formation):
-                                prim_assigned = 'WLB'
-                            else:
-                                prim_assigned = 'MLB'
-                        else:
-                            if ('Dime' in self.def_formation):
-                                prim_assigned = 'SLB'
-                            else:
-                                prim_assigned = 'SILB'
-                    case '4 Curl (9-12)':
+                    case '0 Dig (0-4)' | '2 Slant (5-8)' | '3 Comeback (9-12)' | '4 Curl (9-12)':
                         if ('43' in self.def_formation):
                             if ('Nickel' in self.def_formation):
                                 prim_assigned = 'WLB'
@@ -2242,52 +1320,9 @@ class Cover4Assignment(CoverageAssignments):
                         prim_assigned = 'WLB'
         return self.finalize(prim_assigned, doub_assigned)
 
-class Press1Assignment(CoverageAssignments):
-    # sub class of coverage assignments for bump and run coverage
-    def assign(self):
-        prim_assigned = None
-        doub_assigned = None
-        if self._is_weak_side_outside():
-            prim_assigned = 'RCB'
-        elif self._is_strong_side_outside():
-            prim_assigned = 'LCB'
-        elif self._is_weak_side_slot():
-            if self.off_position == 'V':
-                prim_assigned = 'SS'
-            else:
-                prim_assigned = 'NB'
-        elif self._is_strong_side_slot():
-                if self.off_position == 'R':
-                    prim_assigned = 'NB' 
-                else:
-                    prim_assigned = 'DB'
-        elif self._is_weak_side_te():
-            if self.off_position == 'Y':
-                prim_assigned = 'SS'
-            else:
-                if 'Regular' in self.def_formation:
-                    prim_assigned = 'WLB'
-                else:
-                    if '023' in self.off_formation:
-                        prim_assigned = 'WLB'
-                    else:
-                        prim_assigned = 'NB'
-        elif self._is_strong_side_te():
-            prim_assigned = 'SS'
-        elif self.off_position == 'RB':
-            if '43' in self.def_formation:
-                prim_assigned = 'MLB'
-            else:
-                if 'Weak' in self.off_formation:
-                    prim_assigned = 'WILB'
-                else:
-                    prim_assigned = 'SILB'
-        elif self.off_position == 'FB':
-            prim_assigned = 'SLB'
-        # Check for implicit zone double coverages (deep zones).
-        if self.route in self.DEEP_INSIDE_ROUTES:
-            doub_assigned = 'FS'
-        return self.finalize(prim_assigned, doub_assigned)
+class Press1Assignment(Cover1Assignment):
+    # sub class of coverage assignments for bump and run coverage: same defenders as cover 1
+    pass
 
 class Press2Assignment(CoverageAssignments):
     # sub class of coverage assignments for bump and run coverager

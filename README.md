@@ -243,6 +243,8 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
+`tests/coverage_rules.csv` holds the expected answer of every coverage rule. After changing a rule on purpose, run `python tests/test_coverage_rules.py` to rewrite it, and check in its diff that only the rules you meant to change did.
+
 ### Configuration
 The league to read is set by `LEAGUE_ID` in `settings.py`:
 - Default league ID: `SFL00004`

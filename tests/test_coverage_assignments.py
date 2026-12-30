@@ -1,6 +1,7 @@
 import pytest
 
 from coverage_assignments import (
+    SHELL_DECIDES,
     Cover1Assignment,
     Cover2Assignment,
     Cover3CloudAssignment,
@@ -289,3 +290,84 @@ def test_cover3cloud_weak_rb_flat_uses_defensive_formation(def_form, expected):
 def test_second_tight_end_is_covered_in_goal_line(cls, front, off_form, expected):
     def_form = f"{front}, Goal Line Personnel"
     assert cls("F Flat (0-4)", "T", off_form, def_form).assign() == (expected, None)
+
+
+@pytest.mark.parametrize(
+    "cls,route,position,expected",
+    [
+        # Cover-2 names no deep defender of its own, so the order is by side and route only.
+        (Cover2Assignment, "8 Post (19-26)", "X(SE)", ["FS", "SS", "NB", "DB", "LCB", "RCB"]),
+        (Cover2Assignment, "8 Post (19-26)", "Z(FL)", ["SS", "FS", "NB", "DB", "LCB", "RCB"]),
+        (Cover2Assignment, "9 Fade (27-39)", "X(SE)", ["RCB", "FS", "NB", "DB", "SS", "LCB"]),
+        (Cover2Assignment, "9 Fade (27-39)", "Z(FL)", ["LCB", "SS", "NB", "DB", "FS", "RCB"]),
+        # Cover-3 Sky puts its own deep defender, the FS, ahead of the SS.
+        (Cover3SkyAssignment, "8 Post (19-26)", "Z(FL)", ["FS", "SS", "NB", "DB", "LCB", "RCB"]),
+    ],
+)
+def test_deep_zone_candidate_order(cls, route, position, expected):
+    coverage = cls(route, position, "113 Personnel, I formation", "43 Under, Nickel Personnel")
+    assert coverage.deep_zone_candidates() == expected
+
+
+@pytest.mark.parametrize(
+    "route,position,first,last",
+    [
+        # Inside routes go to the hook linebackers on that side, routes outside to the flat defenders.
+        ("2 Slant (5-8)", "X(SE)", ["WLB", "WILB", "MLB"], "FS"),
+        ("2 Slant (5-8)", "Z(FL)", ["SLB", "SILB", "MLB"], "FS"),
+        ("F Flat (0-4)", "X(SE)", ["RCB", "NB", "WLB"], "FS"),
+        ("F Flat (0-4)", "Z(FL)", ["LCB", "SS", "DB"], "FS"),
+    ],
+)
+def test_short_zone_candidate_order(route, position, first, last):
+    candidates = Cover2Assignment(
+        route, position, "113 Personnel, I formation", "43 Under, Nickel Personnel").short_zone_candidates()
+    assert candidates[:3] == first
+    assert candidates[-1] == last
+    # Every defender who can play underneath is listed once.
+    assert sorted(candidates) == sorted(set().union(*CoverageAssignments.ON_FIELD.values()))
+
+
+def test_finalize_raises_when_the_shell_leaves_no_defender():
+    coverage = CoverageAssignments("9 Fade (27-39)", "X(SE)", "113 ", "43 Under, Nickel Personnel")
+    with pytest.raises(ValueError, match=r"left no defender for X\(SE\) on 9 Fade"):
+        coverage.finalize(SHELL_DECIDES, None)
+
+
+@pytest.mark.parametrize("cls", [Cover3SkyAssignment, Cover4Assignment], ids=lambda c: c.__name__)
+def test_unknown_route_has_no_defender_where_every_rule_is_by_route(cls):
+    for position in POSITIONS:
+        if position == "FB":  # covered by formation, whatever his route
+            continue
+        for off_form in [*OFF_FORMATIONS, "113 Personnel, Weak formation"]:
+            result = cls("X New Route", position, off_form, "43 Under, Nickel Personnel").assign()
+            assert result == (None, None), f"{position} {off_form}"
+
+
+def test_unknown_route_in_cloud_leaves_only_the_cloud_corner():
+    for position in POSITIONS:
+        if position == "FB":
+            continue
+        for off_form in [*OFF_FORMATIONS, "113 Personnel, Weak formation"]:
+            coverage = Cover3CloudAssignment("X New Route", position, off_form, "43 Under, Nickel Personnel")
+            expected = "RCB" if coverage._is_weak_side_outside() else None
+            assert coverage.assign() == (expected, None), f"{position} {off_form}"
+
+
+@pytest.mark.parametrize("off_form", ["113 Personnel, Weak formation", "113 Personnel, I formation"])
+def test_unknown_route_for_the_back_in_tampa2_has_no_defender(off_form):
+    assert Tampa2CoverageAssignment(
+        "X New Route", "RB", off_form, "43 Under, Nickel Personnel").assign() == (None, None)
+
+
+@pytest.mark.parametrize("cls", ALL_CLASSES, ids=lambda c: c.__name__)
+@pytest.mark.parametrize("def_form", ["New Front, Regular Personnel", "New Front, Nickel Personnel",
+                                      "New Front, Dime Personnel", "43 Under, New Personnel",
+                                      "34 Eagle, New Personnel", "New Front, New Personnel"])
+def test_unknown_defense_gives_a_real_position_or_nobody(cls, def_form):
+    known = {None}.union(*CoverageAssignments.ON_FIELD.values())
+    for route in ROUTES:
+        for position in POSITIONS:
+            for off_form in [*OFF_FORMATIONS, "113 Personnel, Weak formation"]:
+                assert set(cls(route, position, off_form, def_form).assign()) <= known, (
+                    f"{route} {position} {off_form}")
