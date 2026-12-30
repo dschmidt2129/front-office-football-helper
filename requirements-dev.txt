@@ -1,4 +1,4 @@
 -r requirements.txt
-pytest>=9.0
+pytest>=9.2.0
 # Builds dist/main.exe.
 pyinstaller>=6.0
