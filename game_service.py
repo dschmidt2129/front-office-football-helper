@@ -76,6 +76,12 @@ PASS_RUSH_PHRASES = (
     'was blocked at the line', 'sacked', 'hurried',
 )
 
+# Plays that are never recorded, even when the log gives them a personnel table.
+UNCOUNTED_PLAYS = (
+    'kicked', 'punted', 'attempted', 'Extra point', 'dropped to one knee', 'spiked the ball',
+    'two-point conversion',  # todo: need to figure out what to do with two-point conversion
+)
+
 # Pass outcomes credited to a defender in coverage. 'was dropped by' is not in this
 # list, so dropped passes are not credited to a defender.
 COVERAGE_PHRASES = (
@@ -250,40 +256,14 @@ class GameService:
         if self.cleaned_game_log is not None:
             return self.cleaned_game_log  # Return cached cleaned game log if it exists
 
-        game_result = self.get_game_result()[0]
-        keep_indices = []
-        for play_counter in range(len(game_result)):
-            play_result = str(game_result.iat[play_counter, 0])
-            play = play_result.split('OFFENSE')[0] # taking only the play result from the converted panda substring
-            play_arr = play.split(' ')
+        # A play is a row with a personnel table, which starts with OFFENSE. Keeping every one
+        # of them keeps play N matched to table N + 1; plays that do not count are skipped later.
+        rows = self.get_game_result()[0]
+        is_play = rows[0].astype(str).str.contains('OFFENSE', regex=False)
+        for row in rows.loc[~is_play, 0]:
+            output_widget.append(f'removing unwanted play : {row}')
 
-            remove_play = (
-                'kicked' in play or
-                'punted' in play or
-                'attempted' in play or
-                'Start of' in play or
-                'End of' in play or
-                'two-minute' in play or
-                'time out' in play or
-                'Extra point' in play or
-                'Played in' in play or
-                'won the toss' in play or
-                'won the coin toss' in play or
-                'Final Score' in play or
-                'False Start' in play or
-                'Informal' in play or
-                'dropped to one knee' in play or
-                'spiked the ball' in play or
-                'two-point conversion' in play or # todo: need to figure out what to do with two-point conversion
-                (len(play_arr) > 3 and play_arr[3] == 'PENALTY:')
-            )
-
-            if remove_play:
-                output_widget.append(f'removing unwanted play : {play}')
-            else:
-                keep_indices.append(play_counter)
-
-        cleaned_game_result = game_result.iloc[keep_indices].reset_index(drop=True)
+        cleaned_game_result = rows[is_play].reset_index(drop=True)
         self.cleaned_game_log = cleaned_game_result  # Cache the cleaned game log
         return cleaned_game_result
 
@@ -365,16 +345,19 @@ class GameService:
             return None
 
     def is_accepted_penalty_play(self, play_result):
-        play_text = str(play_result)
-        if 'PENALTY' not in play_text.upper():
-            return False
-        return 'declined' not in play_text.lower()
+        # Whether any penalty on the play cancels it. A declined one does not, and
+        # unsportsmanlike conduct is enforced after the play, so the play itself stands.
+        return any('declined' not in penalty and 'Unsportsmanlike Conduct' not in penalty
+                   for penalty in str(play_result).split('PENALTY')[1:])
 
     def get_player_performance_from_play(self, index, team_name, output_widget):
         # gets the player's performance and actions from the play +, -, etc...
         play_result = self.get_play_result(index, output_widget)
         if play_result is None:
             output_widget.append(f"Skipping play at index {index} due to missing play result.")
+            return None
+        if any(phrase in play_result for phrase in UNCOUNTED_PLAYS):
+            output_widget.append(f"Skipping play that is not recorded: {play_result}")
             return None
 
         player_name = self.get_player_name_from_play(play_result)
@@ -555,24 +538,13 @@ class GameService:
             pass_rush_df = self._read_report(pass_rush_csv_file, "defensive pivot summary", output_widget)
             if pass_rush_df is None:
                 return
-            for column in ('Pass Rush Success', 'Blitz Occurred'):
+            for column in ('Pass Rush Success', 'Blitz Occurred', 'Play Index'):
                 pass_rush_df[column] = pd.to_numeric(pass_rush_df[column], errors='coerce').fillna(0)
-            if 'Play Index' in pass_rush_df.columns:
-                pass_rush_df['Play Index'] = pd.to_numeric(pass_rush_df['Play Index'], errors='coerce')
-
-            # Build a stable per-play key. Older files may not include Play Index.
-            if 'Play Index' in pass_rush_df.columns and pass_rush_df['Play Index'].notna().any():
-                pass_rush_df['_PlayKey'] = pass_rush_df['Play Index'].fillna(
-                    pd.Series(pass_rush_df.index, index=pass_rush_df.index)
-                )
-            else:
-                pass_rush_df['_PlayKey'] = pass_rush_df.index
-
             # Play Index restarts in every run and runs are appended in order, so a drop marks
             # the next run. shortcut: a run stopped early is joined to the next one if that one
             # starts at a higher index; a Run column would fix it but changes the file's columns.
-            run = (pass_rush_df['_PlayKey'].diff() < 0).cumsum()
-            pass_rush_df['_PlayKey'] = run.astype(str) + '-' + pass_rush_df['_PlayKey'].astype(str)
+            run = (pass_rush_df['Play Index'].diff() < 0).cumsum()
+            pass_rush_df['_PlayKey'] = run.astype(str) + '-' + pass_rush_df['Play Index'].astype(str)
 
             # Pivot 1: pass rush success rate by coverage shell/formation, one row per play.
             coverage_plays_df = pass_rush_df.groupby(
@@ -724,7 +696,7 @@ class GameService:
             defender_initial == rusher_initial
         )
 
-    def write_pass_rush_success_rate(self, defensive_play_personnel, def_formation, off_formation, play_result, output_widget, play_index=None):
+    def write_pass_rush_success_rate(self, defensive_play_personnel, def_formation, off_formation, play_result, output_widget, play_index):
         # The caller skips plays wiped out by an accepted penalty.
         pass_rusher_names = self.get_pass_rushers_from_play(play_result)
         blitz_occurred = int((defensive_play_personnel['Assignment'] == 'Blitz Passer').any())

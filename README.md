@@ -22,7 +22,7 @@ This application automates the analysis of FOF8 game simulations by:
 ### 2. **Play Analysis**
 - Extracts player names and actions from play descriptions
 - Identifies offensive and defensive formations
-- Tracks receiver routes (9 different route types)
+- Tracks receiver routes (14 route types)
 - Records targeting, completion, and yardage statistics
 - Calculates yards after catch (YAC)
 
@@ -181,8 +181,8 @@ Generated file containing pass-rush attempt level defensive data (one row per de
 - Blitz Occurred (1 if any defender blitzed on the play, else 0)
 - Pass Rush Success (1 if this defender is credited with the sack or hurry, else 0; on a shared sack both defenders get 1)
 
-Pass-rush rows are written only for non-penalty plays or plays with explicitly declined penalties.
-If a play includes `PENALTY` and does not include `declined`, it is treated as an accepted penalty and excluded from `pass_rush_success_rate.csv`.
+Pass-rush rows are not written for a play that an accepted penalty cancels.
+A penalty cancels the play unless it was declined or is Unsportsmanlike Conduct, which is enforced after the play.
 
 ### CSV Report: `defensive_pass_rush_pivot_summary.csv`
 Generated summary file containing three pivot-style defensive efficiency tables:
@@ -294,7 +294,7 @@ Automatically removes non-standard plays:
 - Two-point conversion attempts
 - Game start/end markers
 
-A play with an accepted penalty stays in the log, but none of its receiver, coverage or pass rush results are recorded. A play whose penalty was declined is recorded normally.
+A play cancelled by an accepted penalty stays in the log, but none of its receiver, coverage or pass rush results are recorded. A play whose penalty was declined, or was Unsportsmanlike Conduct (enforced after the play), is recorded normally.
 
 ## File Structure
 

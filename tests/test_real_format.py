@@ -419,3 +419,65 @@ def test_defender_is_not_his_own_double_team_partner(in_temp_cwd, temp_data_root
 
     row = _pass_defense().iloc[0]
     assert (row["Player Name"], row["Coverage"], row["DC Player Name"]) == ("M.Hale", "Double TE", "")
+
+
+HOLDING = "PENALTY: G Al Bond of Cleveland was called for Offensive Holding. "
+UNSPORTSMANLIKE = "PENALTY: C Bo Park of Cleveland was called for Unsportsmanlike Conduct. "
+DECLINED = "The penalty was declined. "
+
+
+@pytest.mark.parametrize("penalties,cancelled", [
+    ("", False),
+    (HOLDING, True),
+    (HOLDING + DECLINED, False),
+    # Enforced after the play, so the play itself stands.
+    (UNSPORTSMANLIKE, False),
+    (UNSPORTSMANLIKE + HOLDING, True),
+    (HOLDING + DECLINED + UNSPORTSMANLIKE, False),
+    (HOLDING + DECLINED + HOLDING, True),
+])
+def test_which_penalties_cancel_the_play(temp_data_root, penalties, cancelled):
+    play = CLOCK + "Sam Ortiz pass completed to TE Eli Stone for 12 yards. " + penalties
+    assert GameService(str(temp_data_root)).is_accepted_penalty_play(play) is cancelled
+
+
+def _run_game(base, output_widget, game):
+    _write_league(base)
+    (base / "leagues" / "SFL00004" / "lastboxlog.html").write_text(game, encoding="utf-8")
+    _run(base, output_widget)
+
+
+def test_catch_before_unsportsmanlike_conduct_is_recorded(in_temp_cwd, temp_data_root, output_widget):
+    text = "Stone gained 5 yards after the catch. "
+    assert GAME.count(text) == 1
+
+    _run_game(temp_data_root, output_widget, GAME.replace(text, text + UNSPORTSMANLIKE))
+
+    receivers = pd.read_csv("receivers_in_game.csv")
+    assert receivers["Yards"].sum() == 12
+
+
+@pytest.mark.parametrize("sentence", [
+    "Sam Ortiz pass completed to TE Eli Stone for 2 yards. The two-point conversion succeeded.",
+    "Sam Ortiz dropped to one knee.",
+    "Sam Ortiz spiked the ball to stop the clock.",
+    "Kim Fox punted 40 yards.",
+    "Kim Fox attempted a 44 yard field goal and missed wide to the left.",
+])
+def test_uncounted_play_with_a_personnel_table_does_not_shift_later_plays(
+        processed_game, temp_data_root, output_widget, sentence):
+    def reports():
+        frames = [pd.read_csv(name, keep_default_na=False) for name in (
+            "receivers_in_game.csv", "pass_rush_success_rate.csv", "pass_def_in_game.csv")]
+        return [frame.drop(columns="Play Index", errors="ignore").values.tolist() for frame in frames]
+
+    expected = reports()
+    for path in Path().glob("*.csv"):
+        path.unlink()
+    first_play = GAME.index("<TR><TD ALIGN=LEFT BGCOLOR=#FFFFFF>")
+    uncounted = _play("1-10-CLE20 (1Q: 11:30) " + sentence, "113 Personnel, Weak formation", OPP_DEF,
+                      CLE_OFFENSE, _opponent_defense())
+
+    _run_game(temp_data_root, output_widget, GAME[:first_play] + uncounted + GAME[first_play:])
+
+    assert reports() == expected

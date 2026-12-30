@@ -215,17 +215,6 @@ def _install_fake_pyqt5():
 _install_fake_pyqt5()
 
 
-@pytest.fixture(autouse=True, scope="session")
-def fake_pyqt5_module():
-    return None
-
-
-@pytest.fixture(autouse=True)
-def add_project_to_sys_path():
-    if str(PROJECT_ROOT) not in sys.path:
-        sys.path.insert(0, str(PROJECT_ROOT))
-
-
 @pytest.fixture
 def output_widget():
     class Output:

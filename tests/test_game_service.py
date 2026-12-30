@@ -68,8 +68,8 @@ def test_clean_game_result_filters_and_caches(monkeypatch, temp_data_root, outpu
     raw = pd.DataFrame(
         {
             0: [
-                "A B C D Start of drive OFFENSE",  # filtered
-                    "A B C PENALTY: test OFFENSE",   # filtered
+                "A B C D Start of drive",  # filtered
+                    "A B C PENALTY: test",   # filtered
                 "A B C D John Smith pass completed OFFENSE",  # kept
             ]
         }
@@ -338,7 +338,7 @@ def test_write_pass_rush_success_rate(in_temp_cwd, temp_data_root, output_widget
             {"Position": "FS", "Player": "Safe Guy", "Assignment": "Zone", "Rating": 77},
         ]
     )
-    service.write_pass_rush_success_rate(defenders, "Man to Man", "131", "QB sacked", output_widget)
+    service.write_pass_rush_success_rate(defenders, "Man to Man", "131", "QB sacked", output_widget, play_index=0)
     assert Path("pass_rush_success_rate.csv").exists()
     # The summary is built once, after all plays, not on every play.
     assert not Path("defensive_pass_rush_pivot_summary.csv").exists()
@@ -445,7 +445,7 @@ def test_write_pass_rush_success_rate_no_rows(in_temp_cwd, temp_data_root, outpu
     defenders = pd.DataFrame(
         [{"Position": "FS", "Player": "Safe Guy", "Assignment": "Zone", "Rating": 77}]
     )
-    service.write_pass_rush_success_rate(defenders, "Cover-2", "Shotgun", "QB pass completed", output_widget)
+    service.write_pass_rush_success_rate(defenders, "Cover-2", "Shotgun", "QB pass completed", output_widget, play_index=0)
     assert not Path("pass_rush_success_rate.csv").exists()
 
 
