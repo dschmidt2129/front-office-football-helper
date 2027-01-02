@@ -90,6 +90,9 @@ COVERAGE_PHRASES = (
     'was blocked at the line',
 )
 
+# Penalties that do not cancel the play: its yards and targets still count.
+AFTER_PLAY_PENALTIES = ('Unsportsmanlike Conduct', 'Unnecessary Roughness', 'Intentional Face Mask')
+
 COMPLETION_YARDS = re.compile(r'\bcompleted to\b.*?\bfor (-?\d+|no gain)\b')
 YARDS_AFTER_CATCH = re.compile(r'(-?\d+) yards? after the catch')
 
@@ -346,9 +349,10 @@ class GameService:
             return None
 
     def is_accepted_penalty_play(self, play_result):
-        # Whether any penalty on the play cancels it. A declined one does not, and
-        # unsportsmanlike conduct is enforced after the play, so the play itself stands.
-        return any('declined' not in penalty and 'Unsportsmanlike Conduct' not in penalty
+        # Whether any penalty on the play cancels it. A declined one does not, nor does
+        # one enforced after the play.
+        return any('declined' not in penalty
+                   and not any(foul in penalty for foul in AFTER_PLAY_PENALTIES)
                    for penalty in str(play_result).split('PENALTY')[1:])
 
     def get_player_performance_from_play(self, index, team_name, output_widget):

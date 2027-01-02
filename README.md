@@ -182,7 +182,7 @@ Generated file containing pass-rush attempt level defensive data (one row per de
 - Pass Rush Success (1 if this defender is credited with the sack or hurry, else 0; on a shared sack both defenders get 1)
 
 Pass-rush rows are not written for a play that an accepted penalty cancels.
-A penalty cancels the play unless it was declined or is Unsportsmanlike Conduct, which is enforced after the play.
+A penalty cancels the play unless it was declined or is Unsportsmanlike Conduct, Unnecessary Roughness or Intentional Face Mask, which do not cancel the play.
 
 ### CSV Report: `defensive_pass_rush_pivot_summary.csv`
 Generated summary file containing three pivot-style defensive efficiency tables:
@@ -294,7 +294,7 @@ Automatically removes non-standard plays:
 - Two-point conversion attempts
 - Game start/end markers
 
-A play cancelled by an accepted penalty stays in the log, but none of its receiver, coverage or pass rush results are recorded. A play whose penalty was declined, or was Unsportsmanlike Conduct (enforced after the play), is recorded normally.
+A play cancelled by an accepted penalty stays in the log, but none of its receiver, coverage or pass rush results are recorded. A play whose penalty was declined, or was Unsportsmanlike Conduct, Unnecessary Roughness or Intentional Face Mask, is recorded normally.
 
 ## File Structure
 

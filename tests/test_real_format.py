@@ -451,6 +451,8 @@ def test_helper_who_doubled_another_receiver_is_not_a_double(
 
 HOLDING = "PENALTY: G Al Bond of Cleveland was called for Offensive Holding. "
 UNSPORTSMANLIKE = "PENALTY: C Bo Park of Cleveland was called for Unsportsmanlike Conduct. "
+ROUGHNESS = "PENALTY: CB Cy Dunn of Buffalo was called for Unnecessary Roughness. "
+FACE_MASK = "PENALTY: DE Cy Dunn of Buffalo was called for an Intentional Face Mask. "
 DECLINED = "The penalty was declined. "
 
 
@@ -460,6 +462,9 @@ DECLINED = "The penalty was declined. "
     (HOLDING + DECLINED, False),
     # Enforced after the play, so the play itself stands.
     (UNSPORTSMANLIKE, False),
+    (ROUGHNESS, False),
+    (FACE_MASK, False),
+    (ROUGHNESS + HOLDING, True),
     (UNSPORTSMANLIKE + HOLDING, True),
     (HOLDING + DECLINED + UNSPORTSMANLIKE, False),
     (HOLDING + DECLINED + HOLDING, True),
@@ -475,11 +480,13 @@ def _run_game(base, output_widget, game):
     _run(base, output_widget)
 
 
-def test_catch_before_unsportsmanlike_conduct_is_recorded(in_temp_cwd, temp_data_root, output_widget):
+@pytest.mark.parametrize("penalty", [UNSPORTSMANLIKE, ROUGHNESS, FACE_MASK])
+def test_catch_before_an_after_the_play_penalty_is_recorded(
+        in_temp_cwd, temp_data_root, output_widget, penalty):
     text = "Stone gained 5 yards after the catch. "
     assert GAME.count(text) == 1
 
-    _run_game(temp_data_root, output_widget, GAME.replace(text, text + UNSPORTSMANLIKE))
+    _run_game(temp_data_root, output_widget, GAME.replace(text, text + penalty))
 
     receivers = pd.read_csv("receivers_in_game.csv")
     assert receivers["Yards"].sum() == 12
