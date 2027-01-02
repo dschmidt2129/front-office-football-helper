@@ -434,7 +434,9 @@ class Cover2Assignment(CoverageAssignments):
                 else:
                     prim_assigned = 'DB'
         elif self._is_weak_side_te():
-            if self.route in self.SHORT_INSIDE_ROUTES or self.route in self.SHORT_FLAT_ROUTES:
+            if self.route in self.SHORT_FLAT_ROUTES:
+                prim_assigned = 'WLB'
+            elif self.route in self.SHORT_INSIDE_ROUTES:
                 if '43' in self.def_formation:
                     prim_assigned = 'MLB'
                 else:
@@ -448,7 +450,9 @@ class Cover2Assignment(CoverageAssignments):
                     else:
                         prim_assigned = 'WLB'
         elif self._is_strong_side_te():
-                    if self.route in self.SHORT_INSIDE_ROUTES or self.route in self.SHORT_FLAT_ROUTES:
+                    if self.route in self.SHORT_FLAT_ROUTES:
+                        prim_assigned = 'SLB'
+                    elif self.route in self.SHORT_INSIDE_ROUTES:
                         if '43' in self.def_formation:
                             prim_assigned = 'MLB'
                         else:
@@ -1328,7 +1332,8 @@ class Press2Assignment(CoverageAssignments):
                 else:
                     prim_assigned = 'DB'
         elif self._is_weak_side_te():
-            if('Regular' in self.def_formation or 'Nickel' in self.def_formation):
+            if (self.route in self.SHORT_FLAT_ROUTES
+                    or 'Regular' in self.def_formation or 'Nickel' in self.def_formation):
                 prim_assigned = 'WLB'
             else:   
                 if ('43' in self.def_formation):
@@ -1336,7 +1341,9 @@ class Press2Assignment(CoverageAssignments):
                 else:
                     prim_assigned = 'WLB'
         elif self._is_strong_side_te():
-                    if('Regular' in self.def_formation or 'Nickel' in self.def_formation):
+                    if self.route in self.SHORT_FLAT_ROUTES:
+                        prim_assigned = 'SLB'
+                    elif('Regular' in self.def_formation or 'Nickel' in self.def_formation):
                         if ('43' in self.def_formation):
                             prim_assigned = 'MLB'
                         else:

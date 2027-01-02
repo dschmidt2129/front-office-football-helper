@@ -412,10 +412,10 @@ Cover2,43 Regular,R,122 I / 131 I / 212 I / 221 I / 230 I / 122 Weak / 131 Weak 
 Cover2,43 Regular,S,any,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB+SS,WLB+SS,WLB+SS,WLB+SS,WLB+SS
 Cover2,43 Regular,V,any,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+FS,MLB+FS,MLB+FS,MLB+FS,MLB+FS
 Cover2,43 Regular,Y,005 I / 104 I / 203 I / 005 Weak / 104 Weak / 203 Weak / 005 Pro / 104 Pro / 203 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
-Cover2,43 Regular,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
-Cover2,43 Regular,Y,014t I / 014t Weak / 014t Pro,MLB,MLB,MLB,MLB,MLB,MLB,MLB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
+Cover2,43 Regular,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,SLB,SLB,SLB,SLB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
+Cover2,43 Regular,Y,014t I / 014t Weak / 014t Pro,WLB,WLB,WLB,WLB,MLB,MLB,MLB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
 Cover2,43 Regular,T,005 I / 014 I / 014t I / 104 I / 113 I / 113t I / 203 I / 212 I / 005 Weak / 014 Weak / 014t Weak / 104 Weak / 113 Weak / 113t Weak / 203 Weak / 212 Weak / 005 Pro / 014 Pro / 014t Pro / 104 Pro / 113 Pro / 113t Pro / 203 Pro / 212 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
-Cover2,43 Regular,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,MLB,MLB,MLB,MLB,MLB,MLB,MLB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
+Cover2,43 Regular,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,WLB,WLB,WLB,WLB,MLB,MLB,MLB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
 Cover2,43 Regular,T,221 I / 230 I / 221 Weak / 230 Weak / 221 Pro / 230 Pro,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB+FS,RCB+FS,RCB+FS,RCB+FS,RCB+FS
 Cover2,43 Regular,U,any,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB+SS,LCB+SS,LCB+SS,LCB+SS,LCB+SS
 Cover2,43 Regular,RB,any,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
@@ -429,10 +429,10 @@ Cover2,43 Nickel,R,122 I / 131 I / 212 I / 221 I / 230 I / 122 Weak / 131 Weak /
 Cover2,43 Nickel,S,any,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB+SS,WLB+SS,WLB+SS,WLB+SS,WLB+SS
 Cover2,43 Nickel,V,any,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+FS,MLB+FS,MLB+FS,MLB+FS,MLB+FS
 Cover2,43 Nickel,Y,005 I / 104 I / 203 I / 005 Weak / 104 Weak / 203 Weak / 005 Pro / 104 Pro / 203 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
-Cover2,43 Nickel,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
-Cover2,43 Nickel,Y,014t I / 014t Weak / 014t Pro,MLB,MLB,MLB,MLB,MLB,MLB,MLB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
+Cover2,43 Nickel,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,NB,NB,NB,NB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
+Cover2,43 Nickel,Y,014t I / 014t Weak / 014t Pro,WLB,WLB,WLB,WLB,MLB,MLB,MLB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
 Cover2,43 Nickel,T,005 I / 014 I / 014t I / 104 I / 113 I / 113t I / 203 I / 212 I / 005 Weak / 014 Weak / 014t Weak / 104 Weak / 113 Weak / 113t Weak / 203 Weak / 212 Weak / 005 Pro / 014 Pro / 014t Pro / 104 Pro / 113 Pro / 113t Pro / 203 Pro / 212 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
-Cover2,43 Nickel,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,MLB,MLB,MLB,MLB,MLB,MLB,MLB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
+Cover2,43 Nickel,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,WLB,WLB,WLB,WLB,MLB,MLB,MLB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
 Cover2,43 Nickel,T,221 I / 230 I / 221 Weak / 230 Weak / 221 Pro / 230 Pro,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB+FS,RCB+FS,RCB+FS,RCB+FS,RCB+FS
 Cover2,43 Nickel,U,any,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB+SS,LCB+SS,LCB+SS,LCB+SS,LCB+SS
 Cover2,43 Nickel,RB,any,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
@@ -446,10 +446,10 @@ Cover2,43 Dime,R,122 I / 131 I / 212 I / 221 I / 230 I / 122 Weak / 131 Weak / 2
 Cover2,43 Dime,S,any,DB,DB,DB,DB,DB,DB,DB,DB,DB,DB+SS,DB+SS,DB+SS,DB+SS,DB+SS
 Cover2,43 Dime,V,any,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+FS,MLB+FS,MLB+FS,MLB+FS,MLB+FS
 Cover2,43 Dime,Y,005 I / 104 I / 203 I / 005 Weak / 104 Weak / 203 Weak / 005 Pro / 104 Pro / 203 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
-Cover2,43 Dime,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
-Cover2,43 Dime,Y,014t I / 014t Weak / 014t Pro,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+FS,MLB+FS,MLB+FS,MLB+FS,MLB+FS
+Cover2,43 Dime,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,NB,NB,NB,NB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
+Cover2,43 Dime,Y,014t I / 014t Weak / 014t Pro,DB,DB,DB,DB,MLB,MLB,MLB,MLB,MLB,MLB+FS,MLB+FS,MLB+FS,MLB+FS,MLB+FS
 Cover2,43 Dime,T,005 I / 014 I / 014t I / 104 I / 113 I / 113t I / 203 I / 212 I / 005 Weak / 014 Weak / 014t Weak / 104 Weak / 113 Weak / 113t Weak / 203 Weak / 212 Weak / 005 Pro / 014 Pro / 014t Pro / 104 Pro / 113 Pro / 113t Pro / 203 Pro / 212 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
-Cover2,43 Dime,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+FS,MLB+FS,MLB+FS,MLB+FS,MLB+FS
+Cover2,43 Dime,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,DB,DB,DB,DB,MLB,MLB,MLB,MLB,MLB,MLB+FS,MLB+FS,MLB+FS,MLB+FS,MLB+FS
 Cover2,43 Dime,T,221 I / 230 I / 221 Weak / 230 Weak / 221 Pro / 230 Pro,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB+FS,RCB+FS,RCB+FS,RCB+FS,RCB+FS
 Cover2,43 Dime,U,any,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB+SS,LCB+SS,LCB+SS,LCB+SS,LCB+SS
 Cover2,43 Dime,RB,any,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
@@ -463,10 +463,10 @@ Cover2,43 Goal Line,R,122 I / 131 I / 212 I / 221 I / 230 I / 122 Weak / 131 Wea
 Cover2,43 Goal Line,S,any,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB+SS,WLB+SS,WLB+SS,WLB+SS,WLB+SS
 Cover2,43 Goal Line,V,any,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB
 Cover2,43 Goal Line,Y,005 I / 104 I / 203 I / 005 Weak / 104 Weak / 203 Weak / 005 Pro / 104 Pro / 203 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
-Cover2,43 Goal Line,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
-Cover2,43 Goal Line,Y,014t I / 014t Weak / 014t Pro,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB
+Cover2,43 Goal Line,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,SLB,SLB,SLB,SLB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
+Cover2,43 Goal Line,Y,014t I / 014t Weak / 014t Pro,WLB,WLB,WLB,WLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB
 Cover2,43 Goal Line,T,005 I / 014 I / 014t I / 104 I / 113 I / 113t I / 203 I / 212 I / 005 Weak / 014 Weak / 014t Weak / 104 Weak / 113 Weak / 113t Weak / 203 Weak / 212 Weak / 005 Pro / 014 Pro / 014t Pro / 104 Pro / 113 Pro / 113t Pro / 203 Pro / 212 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
-Cover2,43 Goal Line,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB
+Cover2,43 Goal Line,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,WLB,WLB,WLB,WLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB
 Cover2,43 Goal Line,T,221 I / 230 I / 221 Weak / 230 Weak / 221 Pro / 230 Pro,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB
 Cover2,43 Goal Line,U,any,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB+SS,LCB+SS,LCB+SS,LCB+SS,LCB+SS
 Cover2,43 Goal Line,RB,any,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
@@ -481,9 +481,9 @@ Cover2,34 Regular,S,any,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB+SS,SIL
 Cover2,34 Regular,V,any,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB+FS,SLB+FS,SLB+FS,SLB+FS,SLB+FS
 Cover2,34 Regular,Y,005 I / 104 I / 203 I / 005 Weak / 104 Weak / 203 Weak / 005 Pro / 104 Pro / 203 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
 Cover2,34 Regular,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SILB,SILB,SILB+SS,SILB+SS,SILB+SS,SILB+SS,SILB+SS
-Cover2,34 Regular,Y,014t I / 014t Weak / 014t Pro,SILB,SILB,SILB,SILB,SILB,SILB,SILB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
+Cover2,34 Regular,Y,014t I / 014t Weak / 014t Pro,WLB,WLB,WLB,WLB,SILB,SILB,SILB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
 Cover2,34 Regular,T,005 I / 014 I / 014t I / 104 I / 113 I / 113t I / 203 I / 212 I / 005 Weak / 014 Weak / 014t Weak / 104 Weak / 113 Weak / 113t Weak / 203 Weak / 212 Weak / 005 Pro / 014 Pro / 014t Pro / 104 Pro / 113 Pro / 113t Pro / 203 Pro / 212 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
-Cover2,34 Regular,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,SILB,SILB,SILB,SILB,SILB,SILB,SILB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
+Cover2,34 Regular,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,WLB,WLB,WLB,WLB,SILB,SILB,SILB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
 Cover2,34 Regular,T,221 I / 230 I / 221 Weak / 230 Weak / 221 Pro / 230 Pro,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB+FS,RCB+FS,RCB+FS,RCB+FS,RCB+FS
 Cover2,34 Regular,U,any,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB+SS,LCB+SS,LCB+SS,LCB+SS,LCB+SS
 Cover2,34 Regular,RB,005 I / 014 I / 014t I / 023 I / 104 I / 113 I / 113t I / 122 I / 131 I / 203 I / 212 I / 221 I / 230 I / 005 Pro / 014 Pro / 014t Pro / 023 Pro / 104 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 203 Pro / 212 Pro / 221 Pro / 230 Pro,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SILB,SILB,SILB+SS,SILB+SS,SILB+SS,SILB+SS,SILB+SS
@@ -499,9 +499,9 @@ Cover2,34 Nickel,S,any,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB+SS,SILB
 Cover2,34 Nickel,V,any,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB+FS,SLB+FS,SLB+FS,SLB+FS,SLB+FS
 Cover2,34 Nickel,Y,005 I / 104 I / 203 I / 005 Weak / 104 Weak / 203 Weak / 005 Pro / 104 Pro / 203 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
 Cover2,34 Nickel,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SILB,SILB,SILB+SS,SILB+SS,SILB+SS,SILB+SS,SILB+SS
-Cover2,34 Nickel,Y,014t I / 014t Weak / 014t Pro,SILB,SILB,SILB,SILB,SILB,SILB,SILB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
+Cover2,34 Nickel,Y,014t I / 014t Weak / 014t Pro,WLB,WLB,WLB,WLB,SILB,SILB,SILB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
 Cover2,34 Nickel,T,005 I / 014 I / 014t I / 104 I / 113 I / 113t I / 203 I / 212 I / 005 Weak / 014 Weak / 014t Weak / 104 Weak / 113 Weak / 113t Weak / 203 Weak / 212 Weak / 005 Pro / 014 Pro / 014t Pro / 104 Pro / 113 Pro / 113t Pro / 203 Pro / 212 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
-Cover2,34 Nickel,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,SILB,SILB,SILB,SILB,SILB,SILB,SILB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
+Cover2,34 Nickel,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,WLB,WLB,WLB,WLB,SILB,SILB,SILB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
 Cover2,34 Nickel,T,221 I / 230 I / 221 Weak / 230 Weak / 221 Pro / 230 Pro,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB+FS,RCB+FS,RCB+FS,RCB+FS,RCB+FS
 Cover2,34 Nickel,U,any,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB+SS,LCB+SS,LCB+SS,LCB+SS,LCB+SS
 Cover2,34 Nickel,RB,005 I / 014 I / 014t I / 023 I / 104 I / 113 I / 113t I / 122 I / 131 I / 203 I / 212 I / 221 I / 230 I / 005 Pro / 014 Pro / 014t Pro / 023 Pro / 104 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 203 Pro / 212 Pro / 221 Pro / 230 Pro,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SILB,SILB,SILB+SS,SILB+SS,SILB+SS,SILB+SS,SILB+SS
@@ -517,9 +517,9 @@ Cover2,34 Dime,S,any,DB,DB,DB,DB,DB,DB,DB,DB,DB,DB+SS,DB+SS,DB+SS,DB+SS,DB+SS
 Cover2,34 Dime,V,any,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB+FS,SLB+FS,SLB+FS,SLB+FS,SLB+FS
 Cover2,34 Dime,Y,005 I / 104 I / 203 I / 005 Weak / 104 Weak / 203 Weak / 005 Pro / 104 Pro / 203 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
 Cover2,34 Dime,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB+SS,SLB+SS,SLB+SS,SLB+SS,SLB+SS
-Cover2,34 Dime,Y,014t I / 014t Weak / 014t Pro,DB,DB,DB,DB,DB,DB,DB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
+Cover2,34 Dime,Y,014t I / 014t Weak / 014t Pro,WLB,WLB,WLB,WLB,DB,DB,DB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
 Cover2,34 Dime,T,005 I / 014 I / 014t I / 104 I / 113 I / 113t I / 203 I / 212 I / 005 Weak / 014 Weak / 014t Weak / 104 Weak / 113 Weak / 113t Weak / 203 Weak / 212 Weak / 005 Pro / 014 Pro / 014t Pro / 104 Pro / 113 Pro / 113t Pro / 203 Pro / 212 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
-Cover2,34 Dime,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,DB,DB,DB,DB,DB,DB,DB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
+Cover2,34 Dime,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,WLB,WLB,WLB,WLB,DB,DB,DB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
 Cover2,34 Dime,T,221 I / 230 I / 221 Weak / 230 Weak / 221 Pro / 230 Pro,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB+FS,RCB+FS,RCB+FS,RCB+FS,RCB+FS
 Cover2,34 Dime,U,any,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB+SS,LCB+SS,LCB+SS,LCB+SS,LCB+SS
 Cover2,34 Dime,RB,005 I / 014 I / 014t I / 023 I / 104 I / 113 I / 113t I / 122 I / 131 I / 203 I / 212 I / 221 I / 230 I / 005 Pro / 014 Pro / 014t Pro / 023 Pro / 104 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 203 Pro / 212 Pro / 221 Pro / 230 Pro,SLB,SLB,SLB,SLB,SLB,SLB,SLB,DB,DB,DB+SS,DB+SS,DB+SS,DB+SS,DB+SS
@@ -535,9 +535,9 @@ Cover2,34 Goal Line,S,any,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB+SS,S
 Cover2,34 Goal Line,V,any,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB
 Cover2,34 Goal Line,Y,005 I / 104 I / 203 I / 005 Weak / 104 Weak / 203 Weak / 005 Pro / 104 Pro / 203 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
 Cover2,34 Goal Line,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB+SS,SLB+SS,SLB+SS,SLB+SS,SLB+SS
-Cover2,34 Goal Line,Y,014t I / 014t Weak / 014t Pro,SILB,SILB,SILB,SILB,SILB,SILB,SILB,WLB,WLB,WLB,WLB,WLB,WLB,WLB
+Cover2,34 Goal Line,Y,014t I / 014t Weak / 014t Pro,WLB,WLB,WLB,WLB,SILB,SILB,SILB,WLB,WLB,WLB,WLB,WLB,WLB,WLB
 Cover2,34 Goal Line,T,005 I / 014 I / 014t I / 104 I / 113 I / 113t I / 203 I / 212 I / 005 Weak / 014 Weak / 014t Weak / 104 Weak / 113 Weak / 113t Weak / 203 Weak / 212 Weak / 005 Pro / 014 Pro / 014t Pro / 104 Pro / 113 Pro / 113t Pro / 203 Pro / 212 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
-Cover2,34 Goal Line,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,SILB,SILB,SILB,SILB,SILB,SILB,SILB,WLB,WLB,WLB,WLB,WLB,WLB,WLB
+Cover2,34 Goal Line,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,WLB,WLB,WLB,WLB,SILB,SILB,SILB,WLB,WLB,WLB,WLB,WLB,WLB,WLB
 Cover2,34 Goal Line,T,221 I / 230 I / 221 Weak / 230 Weak / 221 Pro / 230 Pro,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB
 Cover2,34 Goal Line,U,any,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB+SS,LCB+SS,LCB+SS,LCB+SS,LCB+SS
 Cover2,34 Goal Line,RB,005 I / 014 I / 014t I / 023 I / 104 I / 113 I / 113t I / 122 I / 131 I / 203 I / 212 I / 221 I / 230 I / 005 Pro / 014 Pro / 014t Pro / 023 Pro / 104 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 203 Pro / 212 Pro / 221 Pro / 230 Pro,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SILB,SILB,SILB+SS,SILB+SS,SILB+SS,SILB+SS,SILB+SS
@@ -1125,7 +1125,7 @@ Press2,43 Regular,R,122 I / 131 I / 212 I / 221 I / 230 I / 122 Weak / 131 Weak 
 Press2,43 Regular,S,any,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB+SS,WLB+SS,WLB+SS,WLB+SS,WLB+SS
 Press2,43 Regular,V,any,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+FS,MLB+FS,MLB+FS,MLB+FS,MLB+FS
 Press2,43 Regular,Y,005 I / 104 I / 203 I / 005 Weak / 104 Weak / 203 Weak / 005 Pro / 104 Pro / 203 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
-Press2,43 Regular,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
+Press2,43 Regular,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,SLB,SLB,SLB,SLB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
 Press2,43 Regular,Y,014t I / 014t Weak / 014t Pro,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
 Press2,43 Regular,T,005 I / 014 I / 014t I / 104 I / 113 I / 113t I / 203 I / 212 I / 005 Weak / 014 Weak / 014t Weak / 104 Weak / 113 Weak / 113t Weak / 203 Weak / 212 Weak / 005 Pro / 014 Pro / 014t Pro / 104 Pro / 113 Pro / 113t Pro / 203 Pro / 212 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
 Press2,43 Regular,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
@@ -1142,7 +1142,7 @@ Press2,43 Nickel,R,122 I / 131 I / 212 I / 221 I / 230 I / 122 Weak / 131 Weak /
 Press2,43 Nickel,S,any,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB+SS,WLB+SS,WLB+SS,WLB+SS,WLB+SS
 Press2,43 Nickel,V,any,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+FS,MLB+FS,MLB+FS,MLB+FS,MLB+FS
 Press2,43 Nickel,Y,005 I / 104 I / 203 I / 005 Weak / 104 Weak / 203 Weak / 005 Pro / 104 Pro / 203 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
-Press2,43 Nickel,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
+Press2,43 Nickel,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,NB,NB,NB,NB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
 Press2,43 Nickel,Y,014t I / 014t Weak / 014t Pro,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
 Press2,43 Nickel,T,005 I / 014 I / 014t I / 104 I / 113 I / 113t I / 203 I / 212 I / 005 Weak / 014 Weak / 014t Weak / 104 Weak / 113 Weak / 113t Weak / 203 Weak / 212 Weak / 005 Pro / 014 Pro / 014t Pro / 104 Pro / 113 Pro / 113t Pro / 203 Pro / 212 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
 Press2,43 Nickel,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
@@ -1159,10 +1159,10 @@ Press2,43 Dime,R,122 I / 131 I / 212 I / 221 I / 230 I / 122 Weak / 131 Weak / 2
 Press2,43 Dime,S,any,DB,DB,DB,DB,DB,DB,DB,DB,DB,DB+SS,DB+SS,DB+SS,DB+SS,DB+SS
 Press2,43 Dime,V,any,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+FS,MLB+FS,MLB+FS,MLB+FS,MLB+FS
 Press2,43 Dime,Y,005 I / 104 I / 203 I / 005 Weak / 104 Weak / 203 Weak / 005 Pro / 104 Pro / 203 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
-Press2,43 Dime,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
-Press2,43 Dime,Y,014t I / 014t Weak / 014t Pro,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+FS,MLB+FS,MLB+FS,MLB+FS,MLB+FS
+Press2,43 Dime,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,NB,NB,NB,NB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
+Press2,43 Dime,Y,014t I / 014t Weak / 014t Pro,DB,DB,DB,DB,MLB,MLB,MLB,MLB,MLB,MLB+FS,MLB+FS,MLB+FS,MLB+FS,MLB+FS
 Press2,43 Dime,T,005 I / 014 I / 014t I / 104 I / 113 I / 113t I / 203 I / 212 I / 005 Weak / 014 Weak / 014t Weak / 104 Weak / 113 Weak / 113t Weak / 203 Weak / 212 Weak / 005 Pro / 014 Pro / 014t Pro / 104 Pro / 113 Pro / 113t Pro / 203 Pro / 212 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
-Press2,43 Dime,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+FS,MLB+FS,MLB+FS,MLB+FS,MLB+FS
+Press2,43 Dime,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,DB,DB,DB,DB,MLB,MLB,MLB,MLB,MLB,MLB+FS,MLB+FS,MLB+FS,MLB+FS,MLB+FS
 Press2,43 Dime,T,221 I / 230 I / 221 Weak / 230 Weak / 221 Pro / 230 Pro,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB+FS,RCB+FS,RCB+FS,RCB+FS,RCB+FS
 Press2,43 Dime,U,any,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB+SS,LCB+SS,LCB+SS,LCB+SS,LCB+SS
 Press2,43 Dime,RB,any,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
@@ -1176,10 +1176,10 @@ Press2,43 Goal Line,R,122 I / 131 I / 212 I / 221 I / 230 I / 122 Weak / 131 Wea
 Press2,43 Goal Line,S,any,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB+SS,WLB+SS,WLB+SS,WLB+SS,WLB+SS
 Press2,43 Goal Line,V,any,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB
 Press2,43 Goal Line,Y,005 I / 104 I / 203 I / 005 Weak / 104 Weak / 203 Weak / 005 Pro / 104 Pro / 203 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
-Press2,43 Goal Line,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
-Press2,43 Goal Line,Y,014t I / 014t Weak / 014t Pro,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB
+Press2,43 Goal Line,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,SLB,SLB,SLB,SLB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
+Press2,43 Goal Line,Y,014t I / 014t Weak / 014t Pro,WLB,WLB,WLB,WLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB
 Press2,43 Goal Line,T,005 I / 014 I / 014t I / 104 I / 113 I / 113t I / 203 I / 212 I / 005 Weak / 014 Weak / 014t Weak / 104 Weak / 113 Weak / 113t Weak / 203 Weak / 212 Weak / 005 Pro / 014 Pro / 014t Pro / 104 Pro / 113 Pro / 113t Pro / 203 Pro / 212 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
-Press2,43 Goal Line,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB
+Press2,43 Goal Line,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,WLB,WLB,WLB,WLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB
 Press2,43 Goal Line,T,221 I / 230 I / 221 Weak / 230 Weak / 221 Pro / 230 Pro,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB,RCB
 Press2,43 Goal Line,U,any,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB,LCB+SS,LCB+SS,LCB+SS,LCB+SS,LCB+SS
 Press2,43 Goal Line,RB,any,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB,MLB+SS,MLB+SS,MLB+SS,MLB+SS,MLB+SS
@@ -1193,7 +1193,7 @@ Press2,34 Regular,R,122 I / 131 I / 212 I / 221 I / 230 I / 122 Weak / 131 Weak 
 Press2,34 Regular,S,any,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB+SS,SILB+SS,SILB+SS,SILB+SS,SILB+SS
 Press2,34 Regular,V,any,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB+FS,SLB+FS,SLB+FS,SLB+FS,SLB+FS
 Press2,34 Regular,Y,005 I / 104 I / 203 I / 005 Weak / 104 Weak / 203 Weak / 005 Pro / 104 Pro / 203 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
-Press2,34 Regular,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB+SS,SILB+SS,SILB+SS,SILB+SS,SILB+SS
+Press2,34 Regular,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,SLB,SLB,SLB,SLB,SILB,SILB,SILB,SILB,SILB,SILB+SS,SILB+SS,SILB+SS,SILB+SS,SILB+SS
 Press2,34 Regular,Y,014t I / 014t Weak / 014t Pro,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
 Press2,34 Regular,T,005 I / 014 I / 014t I / 104 I / 113 I / 113t I / 203 I / 212 I / 005 Weak / 014 Weak / 014t Weak / 104 Weak / 113 Weak / 113t Weak / 203 Weak / 212 Weak / 005 Pro / 014 Pro / 014t Pro / 104 Pro / 113 Pro / 113t Pro / 203 Pro / 212 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
 Press2,34 Regular,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
@@ -1211,7 +1211,7 @@ Press2,34 Nickel,R,122 I / 131 I / 212 I / 221 I / 230 I / 122 Weak / 131 Weak /
 Press2,34 Nickel,S,any,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB+SS,SILB+SS,SILB+SS,SILB+SS,SILB+SS
 Press2,34 Nickel,V,any,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB,SLB+FS,SLB+FS,SLB+FS,SLB+FS,SLB+FS
 Press2,34 Nickel,Y,005 I / 104 I / 203 I / 005 Weak / 104 Weak / 203 Weak / 005 Pro / 104 Pro / 203 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
-Press2,34 Nickel,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB,SILB+SS,SILB+SS,SILB+SS,SILB+SS,SILB+SS
+Press2,34 Nickel,Y,014 I / 023 I / 113 I / 113t I / 122 I / 131 I / 212 I / 221 I / 230 I / 014 Weak / 023 Weak / 113 Weak / 113t Weak / 122 Weak / 131 Weak / 212 Weak / 221 Weak / 230 Weak / 014 Pro / 023 Pro / 113 Pro / 113t Pro / 122 Pro / 131 Pro / 212 Pro / 221 Pro / 230 Pro,SLB,SLB,SLB,SLB,SILB,SILB,SILB,SILB,SILB,SILB+SS,SILB+SS,SILB+SS,SILB+SS,SILB+SS
 Press2,34 Nickel,Y,014t I / 014t Weak / 014t Pro,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS
 Press2,34 Nickel,T,005 I / 014 I / 014t I / 104 I / 113 I / 113t I / 203 I / 212 I / 005 Weak / 014 Weak / 014t Weak / 104 Weak / 113 Weak / 113t Weak / 203 Weak / 212 Weak / 005 Pro / 014 Pro / 014t Pro / 104 Pro / 113 Pro / 113t Pro / 203 Pro / 212 Pro,-,-,-,-,-,-,-,-,-,SS,SS,SS,SS,SS
 Press2,34 Nickel,T,023 I / 122 I / 131 I / 023 Weak / 122 Weak / 131 Weak / 023 Pro / 122 Pro / 131 Pro,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB,WLB+FS,WLB+FS,WLB+FS,WLB+FS,WLB+FS

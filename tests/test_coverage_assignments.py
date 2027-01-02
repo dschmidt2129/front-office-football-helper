@@ -252,6 +252,31 @@ def test_strong_and_weak_side_alignment(cls, route, position, off_form, def_form
     assert cls(route, position, off_form, def_form).assign() == expected
 
 
+@pytest.mark.parametrize("cls", [Cover2Assignment, Press2Assignment], ids=lambda c: c.__name__)
+@pytest.mark.parametrize("route", ["S Screen (S)", "F Flat (0-4)", "1 Out (5-8)", "3 Comeback (9-12)"])
+@pytest.mark.parametrize("position,def_form,expected", [
+    # Strong-side tight end: the SLB, or the nickel back who replaces him in a 4-3.
+    ("Y", "43 Under, Regular Personnel", "SLB"),
+    ("Y", "43 Under, Nickel Personnel", "NB"),
+    ("Y", "True 34, Regular Personnel", "SLB"),
+    ("Y", "True 34, Nickel Personnel", "SLB"),
+    # Weak-side tight end: the WLB.
+    ("T", "43 Under, Regular Personnel", "WLB"),
+    ("T", "True 34, Regular Personnel", "WLB"),
+    ("T", "43 Under, Goal Line Personnel", "WLB"),
+    # The sixth DB replaces the WLB in a 4-3 dime.
+    ("T", "43 Under, Dime Personnel", "DB"),
+])
+def test_outside_linebackers_take_tight_ends_on_short_outside_routes(cls, route, position, def_form, expected):
+    assert cls(route, position, "122 Personnel, Weak formation", def_form).assign() == (expected, None)
+
+
+@pytest.mark.parametrize("cls", [Cover2Assignment, Press2Assignment], ids=lambda c: c.__name__)
+def test_mlb_keeps_the_strong_side_tight_end_on_inside_routes(cls):
+    assert cls("2 Slant (5-8)", "Y", "122 Personnel, Weak formation",
+               "43 Under, Regular Personnel").assign() == ("MLB", None)
+
+
 def test_r_in_023_is_on_the_strong_side():
     assert Cover3SkyAssignment("F Flat (0-4)", "R", "023 Personnel", "")._is_strong_side_slot()
     assert not Cover3SkyAssignment("F Flat (0-4)", "R", "023 Personnel", "")._is_weak_side()
