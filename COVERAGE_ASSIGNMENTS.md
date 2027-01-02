@@ -151,10 +151,13 @@ This class uses route groups to assign underneath defenders and, for selected ro
 
 The primary assignment is route-independent and follows the Man Coverage table. The exception is deep-inside routes: `6 Deep In (13-18)` and `8 Post (19-26)` also get `FS` as the double/help defender.
 
+In a `Cover-1, Buzz` or `Press-1, Buzz` call, the short inside routes `0 Dig (0-4)`, `2 Slant (5-8)` and `4 Curl (9-12)` get `MLB` as the double/help defender. He is only recorded when the play table shows him in `Short Zone`. In a `34` front the on-field substitution applies (SILB, or DB in Dime).
+
 | ----------------------------------------------------------- | ------------------------------------ | ---------------------------- | ------------- |
 | Defensive formation condition                               | Offensive player / formation         | Primary defender             | Double / help |
 | Same position and offensive-formation rules as Man Coverage | All supported routes                 | Same primary as Man Coverage | None          |
 | Any                                                         | Any receiver running Deep In or Post | Unchanged                    | FS            |
+| `Cover-1, Buzz`                                             | Any receiver on a Dig, Slant or Curl | Unchanged                    | MLB           |
 
 The front and personnel effects are the same as Man Coverage: `43` changes the RB assignment, and Regular/Nickel/Dime changes some `T` assignments.
 
@@ -257,7 +260,7 @@ These are the final answers in Regular, Nickel and Dime, after the shell rule an
 
 ## Press 1
 
-The primary assignment is route-independent and follows the Man Coverage table. For `6 Deep In (13-18)` and `8 Post (19-26)`, the class also assigns FS as the double/help defender.
+The primary assignment is route-independent and follows the Man Coverage table. For `6 Deep In (13-18)` and `8 Post (19-26)`, the class also assigns FS as the double/help defender. In a `Press-1, Buzz` call, the MLB helps on short inside routes exactly as in `Cover-1, Buzz`.
 
 | ----------------------------------------------------------- | ------------------------------------ | ---------------------------- | ------------- |
 | Defensive formation condition                               | Offensive player / formation         | Primary defender             | Double / help |

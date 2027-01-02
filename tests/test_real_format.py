@@ -433,6 +433,38 @@ def test_doubling_defender_is_only_ever_the_double(
     assert (row["DC Position"], row["DC Player Name"], row["DC Coverage"]) == double
 
 
+@pytest.mark.parametrize("call,route,te_defender,mlb,primary,double", [
+    # The MLB's short zone helps inside on a dig, slant or curl.
+    ("Cover-1, Buzz", "0 Dig (0-4)", "Man-to-Man", "Short Zone", "M.Hale", "L.Mack"),
+    ("Cover-1, Buzz", "2 Slant (5-8)", "Man-to-Man", "Short Zone", "M.Hale", "L.Mack"),
+    ("Cover-1, Buzz", "4 Curl (9-12)", "Man-to-Man", "Short Zone", "M.Hale", "L.Mack"),
+    # Only from a short zone: otherwise he was busy elsewhere.
+    ("Cover-1, Buzz", "0 Dig (0-4)", "Man-to-Man", "Man-to-Man", "M.Hale", ""),
+    ("Cover-1, Buzz", "0 Dig (0-4)", "Man-to-Man", "Blitz Passer", "M.Hale", ""),
+    # The man defender blitzed, so the MLB was the only one on him.
+    ("Cover-1, Buzz", "0 Dig (0-4)", "Blitz Passer", "Short Zone", "L.Mack", ""),
+    # Other routes and calls are unchanged.
+    ("Cover-1, Buzz", "1 Out (5-8)", "Man-to-Man", "Short Zone", "M.Hale", ""),
+    ("Cover-1, Buzz", "6 Deep In (13-18)", "Man-to-Man", "Short Zone", "M.Hale", "B.Boyer"),
+    ("Cover-1", "0 Dig (0-4)", "Man-to-Man", "Short Zone", "M.Hale", ""),
+    ("Press-1", "0 Dig (0-4)", "Bump and Run", "Short Zone", "M.Hale", ""),
+    # Press-1 follows the same rule.
+    ("Press-1, Buzz", "0 Dig (0-4)", "Bump and Run", "Short Zone", "M.Hale", "L.Mack"),
+    ("Press-1, Buzz", "0 Dig (0-4)", "Bump and Run", "Bump and Run", "M.Hale", ""),
+])
+def test_buzz_mlb_doubles_short_inside_routes(
+        in_temp_cwd, temp_data_root, output_widget, call, route, te_defender, mlb, primary, double):
+    offense = pd.DataFrame([["OFFENSE", "221 Personnel, Pro formation", ""], ["TE A.First", f"Primary, {route}", ""]])
+    defense = pd.DataFrame([["SS M.Hale", te_defender, ""], ["MLB L.Mack", mlb, ""], ["FS B.Boyer", "Deep Zone", ""]])
+
+    GameService(str(temp_data_root)).get_pass_defenders_from_play(
+        f"43 Under, Regular Personnel, {call}", CLOCK + "Sam Ortiz pass completed to TE Al First for 5 yards.",
+        defense, output_widget, offense)
+
+    row = _pass_defense().iloc[0]
+    assert (row["Player Name"], row["DC Player Name"]) == (primary, double)
+
+
 def test_helper_who_doubled_another_receiver_is_not_a_double(
         in_temp_cwd, monkeypatch, temp_data_root, output_widget):
     service = GameService(str(temp_data_root))

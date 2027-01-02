@@ -43,7 +43,7 @@ Coverage logic accounts for:
 - Defensive formation types (Regular, Nickel, Dime, 4-3, 3-4)
 - Double-team assignments
 
-FOF8 can add a modifier after the coverage call, as in `43 Under, Regular Personnel, Cover-1, Buzz`. The coverage named before the modifier (here Cover-1) decides the assignments.
+FOF8 can add a modifier after the coverage call, as in `43 Under, Regular Personnel, Cover-1, Buzz`. The coverage named before the modifier (here Cover-1) decides the assignments. The exceptions are `Cover-1, Buzz` and `Press-1, Buzz`, where the MLB is also the double coverage defender on a Dig, Slant or Curl when the play table shows him in a short zone.
 
 ### 4. **Data Integration**
 Leverages FOF8 league data files:

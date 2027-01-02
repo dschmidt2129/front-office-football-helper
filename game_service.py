@@ -784,6 +784,10 @@ class GameService:
             primary = (prim_position, '', '')
         if doub_position is not None and explicit_double is None:
             double = self._defender_at(defense, doub_position) or double
+            # The short inside help in a Cover-1 or Press-1 Buzz call only counts from a short zone.
+            if (isinstance(coverage, Cover1Assignment) and route in CoverageAssignments.SHORT_INSIDE_ROUTES
+                    and double[2] != 'Short Zone'):
+                double = NO_DEFENDER
 
         if double[1] and double[1] == primary[1] and explicit_double is None:
             double = NO_DEFENDER

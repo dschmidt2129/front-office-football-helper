@@ -403,8 +403,13 @@ class Tampa2CoverageAssignment(CoverageAssignments):
 
 class Cover1Assignment(ManCoverageAssignment):
     # sub class of coverage assignments for cover 1 coverage: man, with the FS helping deep inside
+    # and, in a Buzz call, the MLB helping short inside
     def assign(self):
-        doub_assigned = 'FS' if self.route in self.DEEP_INSIDE_ROUTES else None
+        doub_assigned = None
+        if self.route in self.DEEP_INSIDE_ROUTES:
+            doub_assigned = 'FS'
+        elif self.route in self.SHORT_INSIDE_ROUTES and 'Buzz' in self.def_formation:
+            doub_assigned = 'MLB'
         return self.finalize(self._man_defender(), doub_assigned)
 
 class Cover2Assignment(CoverageAssignments):
